@@ -347,3 +347,17 @@ body.in-login .tabs, body.in-login #app { display: none; }
 .wd.today i { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-glow); }
 .growth { font-size: 15px; line-height: 1.4; }
 .growth .kicker { margin-bottom: 4px; }
+
+/* Установка на телефон */
+.install-dialog { margin: auto; width: min(92vw, 400px); max-height: 88vh; overflow: auto; padding: 22px 18px 18px; background: var(--surface); color: var(--text); border: 1px solid var(--border-2); border-radius: var(--r); position: fixed; }
+.install-dialog::backdrop { background: rgba(0, 0, 0, .65); }
+.install-dialog h3 { font-size: 18px; margin: 0 40px 8px 0; }
+.install-dialog ol { padding-left: 20px; margin: 12px 0 16px; font-size: 15px; line-height: 1.5; color: var(--text-2); }
+.install-dialog li + li { margin-top: 4px; }
+.install-dialog .inst-x { position: absolute; top: 12px; right: 12px; }
+.install-dialog .muted { margin: 6px 0; }
+.inst-schema { display: flex; align-items: center; gap: 10px; margin: 14px 0 6px; padding: 12px; background: var(--inset); border-radius: var(--r-sm); font-size: 14px; color: var(--text-2); }
+.inst-btn { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 12px; color: var(--accent); background: var(--accent-soft); border: 2px solid var(--accent); box-shadow: 0 0 0 4px var(--accent-glow); }
+.inst-arrow { color: var(--accent); font-size: 22px; font-weight: 700; }
+.inst-manual { margin-top: 8px; }
+.inst-link { width: 100%; padding: 12px; font: inherit; font-size: 14px; color: var(--text); background: var(--inset); border: 1px solid var(--border-2); border-radius: var(--r-sm); }

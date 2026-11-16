@@ -1,6 +1,6 @@
 // Офлайн-кэш курса. При изменении файлов курса увеличьте версию.
-const CACHE = "eng-a1-v4";
-const FILES = ["./", "index.html", "style.css", "course.js", "app.js", "icon.svg", "manifest.webmanifest"];
+const CACHE = "eng-a1-v5";
+const FILES = ["./", "index.html", "style.css", "course.js", "app.js", "pwa.js", "icon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-180.png", "manifest.webmanifest"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

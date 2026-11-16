@@ -737,6 +737,7 @@ function meView() {
     <div class="card">
     <div class="stats3"><div><b>${S.xp}</b>опыта</div><div><b>${streakNow()}</b>дней подряд</div><div><b>${passed}</b>тем сдано</div></div>
     <div class="stats3"><div><b>${learnedCount("w")}</b>слов выучено</div><div><b>${learnedCount("p")}</b>фраз</div><div><b>${LESSONS.filter(l => isDone(l.id)).length}</b>уроков</div></div></div>
+    <button class="btn primary" id="bInst" data-install hidden>📲 Установить на телефон</button>
     <h3 class="sec">Настройки</h3><div class="card set">
     <label>Цель дня<select id="sGoal">${[20, 50, 100, 150].map(v => `<option value="${v}" ${S.goal === v ? "selected" : ""}>${v} опыта ≈ ${Math.round(v / 3)} мин</option>`).join("")}</select></label>
     <label>Скорость речи <span id="rateV">${S.rate.toFixed(2)}</span><input type="range" id="sRate" min="0.5" max="1.2" step="0.05" value="${S.rate}"></label>
@@ -751,6 +752,7 @@ function meView() {
     <button class="btn danger" id="bReset">Сбросить весь прогресс</button></div>
     ${!TTS ? `<div class="card warn">Этот браузер не умеет озвучивать текст. Откройте сайт в Chrome или Safari.</div>` : ""}
     <p class="muted center small">Курс «С нуля до A1» · ${UNITS.length - 1} тем · ${ITEMS.size} слов и фраз</p>`;
+  if (window.PWA) PWA.bind($("#app"));
   $("#sGoal").onchange = e => { S.goal = +e.target.value; save(); };
   $("#sRate").oninput = e => { S.rate = +e.target.value; $("#rateV").textContent = S.rate.toFixed(2); save(); };
   $("#sVoice").onchange = e => { S.voice = e.target.value; save(); say("Hello! Nice to meet you."); };
