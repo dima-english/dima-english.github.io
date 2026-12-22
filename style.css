@@ -361,3 +361,19 @@ body.in-login .tabs, body.in-login #app { display: none; }
 .inst-arrow { color: var(--accent); font-size: 22px; font-weight: 700; }
 .inst-manual { margin-top: 8px; }
 .inst-link { width: 100%; padding: 12px; font: inherit; font-size: 14px; color: var(--text); background: var(--inset); border: 1px solid var(--border-2); border-radius: var(--r-sm); }
+
+/* ---- история и дневной лимит ---- */
+.st-bar { display: flex; margin-top: 14px; }
+.st-bar .btn + .btn { margin-left: 10px; }
+.story { margin-top: 12px; }
+.st-line { display: flex; align-items: center; margin-bottom: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 4px 8px 4px 0; }
+.st-line.now { border-color: var(--accent); background: var(--accent-soft); }
+.st-tx { flex: 1; min-width: 0; text-align: left; padding: 10px 6px 10px 14px; }
+.st-tx i { display: block; font-style: normal; font-size: 12px; color: var(--accent); }
+.st-tx b { display: block; font-size: 17px; font-weight: 600; line-height: 1.35; }
+.st-tx small { display: block; color: var(--text-2); font-size: 14px; margin-top: 4px; }
+.st-tx small[hidden] { display: none; }
+.round.st-slow { width: 44px; height: 44px; font-size: 18px; flex: none; }
+.hero-rest { margin-top: 16px; text-align: center; }
+.hero-rest small { display: block; color: var(--text-2); font-size: 13px; margin-top: 4px; }
+.hero .btn + .btn { margin-top: 10px; }
