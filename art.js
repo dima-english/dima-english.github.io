@@ -1,59 +1,98 @@
 /* Свои рисунки вместо смайликов: персонажи, сцена главного экрана, значки тем. Всё — SVG, без загрузок из сети.
-   ART.person("dima", { look: 1 }) — по пояс, viewBox 120×130; look: -1 смотрит влево, 1 вправо.
+   ART.person("dima", { look: 1 }) — по пояс, viewBox 240×260; look: -1 смотрит влево, 1 вправо.
    ART.face("dima") — то же в круге, для аватаров. ART.topic("🏠") — значок темы. */
 const ART = (() => {
   let uid = 0;
-  const INK = "#17252C";
-  const LOOK = {
-    dima: { skin: "#F2C4A0", shade: "#DFA680", hair: "#6B4630", bg: "#A8DEC8" },
-    anya: { skin: "#F6CFB2", shade: "#E3AF8F", hair: "#8A4B32", bg: "#FBE6A6" },
-    guest: { skin: "#E3AE84", shade: "#C98F66", hair: "#25303A", bg: "#F9D9E0" }
-  };
-  const BACK = {
-    dima: "",
-    anya: c => `<path d="M60 14C35 14 29 36 30 56c1 17-6 27-8 40 12 9 64 9 76 0-2-13-9-23-8-40 1-20-5-42-30-42z" fill="${c.hair}"/>`,
-    guest: c => `<circle cx="60" cy="13" r="11" fill="${c.hair}"/><path d="M60 18C38 18 32 36 33 56c0 10 3 18 7 22h40c4-4 7-12 7-22 1-20-5-38-27-38z" fill="${c.hair}"/>`
-  };
-  const BODY = {
-    dima: `<path d="M8 130c0-25 17-37 38-41h28c21 4 38 16 38 41z" fill="#F7FBF9"/><path d="M8 130c0-25 17-37 38-41h2c0 8 5 13 12 13s12-5 12-13h2c21 4 38 16 38 41z" fill="#EAF3EF"/><path d="M34 130v-37l9-3 5 21h24l5-21 9 3v37z" fill="#1F7D8C"/><path d="M34 130v-37l4-1v38z" fill="#17687A"/><rect x="48" y="117" width="24" height="13" rx="3" fill="#17687A"/><circle cx="46" cy="110" r="2.600" fill="#FBE6A6"/><circle cx="74" cy="110" r="2.600" fill="#FBE6A6"/>`,
-    anya: `<path d="M12 130c0-24 15-36 35-40h26c20 4 35 16 35 40z" fill="#E98873"/><path d="M47 90l13 17 13-17 6 3-9 22-10-8-10 8-9-22z" fill="#FFF7F2"/><path d="M12 130c0-14 5-24 14-30-3 10-3 20-3 30z" fill="#D67460"/>`,
-    guest: `<path d="M10 130c0-24 16-36 36-40h28c20 4 36 16 36 40z" fill="#F3C54F"/><path d="M46 90c2 9 7 14 14 14s12-5 14-14l5 1c-1 13-8 21-19 21s-18-8-19-21z" fill="#E0AC2F"/><path d="M58 112h4v18h-4z" fill="#E0AC2F"/>`
-  };
-  const TOP = {
-    dima: c => `<path d="M36 52c0-6 1-9 2-12h44c1 3 2 6 2 12l-3 4c0-7-2-11-4-13H43c-2 2-4 6-4 13z" fill="${c.hair}"/><path d="M35 41C34 22 45 13 60 13s26 9 25 28c-16-5-34-5-50 0z" fill="#1F9A72"/><path d="M60 13c15 0 26 9 25 28-4-1-8-2-12-3 1-12-4-21-13-25z" fill="#17835F"/><path d="M33 42c17-7 37-7 54 0 4 2 4 6 0 6-18-5-36-5-54 0-4 0-4-4 0-6z" fill="#0F6A4C"/><circle cx="60" cy="25" r="6" fill="#E4F5EB"/><path d="M57 25h6M60 22v6" stroke="#1F9A72" stroke-width="2" stroke-linecap="round"/>`,
-    anya: c => `<path d="M37 56c-2-22 8-34 25-34 14 0 23 10 21 34-2-8-5-13-9-16-10 1-22-1-28-7-1 9-4 15-9 23z" fill="${c.hair}"/><path d="M46 29c6-5 14-7 22-5" stroke="#A9654A" stroke-width="2.500" stroke-linecap="round" fill="none"/>`,
-    guest: c => `<path d="M36 58c-3-24 8-36 24-36s27 12 24 36c-2-6-3-11-4-15-13 1-27 1-40 0-1 4-2 9-4 15z" fill="${c.hair}"/><path d="M45 31c4-4 9-6 15-6" stroke="#4A5A66" stroke-width="2.500" stroke-linecap="round" fill="none"/>`
-  };
-  function person(k, o = {}) {
-    const c = LOOK[k], d = (o.look || 0) * 2.5, eye = x => `<ellipse cx="${x + d}" cy="57" rx="2.700" ry="3.300" fill="${INK}"/><circle cx="${x + d + .9}" cy="55.800" r=".9" fill="#fff"/>`;
-    return `${BACK[k] ? BACK[k](c) : ""}${BODY[k]}
-      <path d="M50 74h20v18c0 6-4 10-10 10s-10-4-10-10z" fill="${c.shade}"/>
-      <circle cx="37" cy="59" r="5.500" fill="${c.shade}"/><circle cx="83" cy="59" r="5.500" fill="${c.shade}"/>
-      <path d="M38 50c0-15 9-23 22-23s22 8 22 23c0 20-9 34-22 34S38 70 38 50z" fill="${c.skin}"/>
-      <circle cx="${46 + d}" cy="67" r="4.500" fill="#EE8F7C" opacity=".38"/><circle cx="${74 + d}" cy="67" r="4.500" fill="#EE8F7C" opacity=".38"/>
-      ${TOP[k](c)}<g class="eyes">${eye(51)}${eye(69)}</g>
-      <path d="M${46 + d} 50q5-3 9-.500M${65 + d} 49.500q4-2.500 9 .500" stroke="${c.hair}" stroke-width="2.200" stroke-linecap="round" fill="none"/>
-      ${k === "anya" ? `<g fill="none" stroke="${INK}" stroke-width="1.700"><circle cx="${51 + d}" cy="57" r="7.500"/><circle cx="${69 + d}" cy="57" r="7.500"/><path d="M${58.5 + d} 56q1.500-1.500 3 0"/></g>` : ""}
-      <path d="M${60 + d * 1.5} 60q${d >= 0 ? 3 : -3} 5 ${d >= 0 ? -1 : 1} 6" stroke="${c.shade}" stroke-width="2" stroke-linecap="round" fill="none"/>
-      ${o.talk ? `<path d="M${53 + d} 71q7 3 14 0-1 8-7 8t-7-8z" fill="#8E3B34"/><path d="M${54.500 + d} 71.800q5.500 2 11 0l-.6 2.200q-5 1-9.800 0z" fill="#fff"/>` : `<path d="M${53 + d} 72q7 6 14 0" stroke="${INK}" stroke-width="2.200" stroke-linecap="round" fill="none"/>`}`;
-  }
-  const bust = (k, o) => `<svg class="bust" viewBox="0 0 120 130" aria-hidden="true">${person(k, o)}</svg>`;
-  const face = k => { const id = "fc" + ++uid; return `<svg class="face" viewBox="0 0 120 120" aria-hidden="true"><clipPath id="${id}"><circle cx="60" cy="60" r="60"/></clipPath><g clip-path="url(#${id})"><path d="M0 0h120v120H0z" fill="${LOOK[k].bg}"/><path d="M0 84q30-16 60 0t60 0v36H0z" fill="#fff" opacity=".35"/><g transform="translate(6 8) scale(.9)">${person(k)}</g></g></svg>`; };
+  const person = PEOPLE_ART, BG = { dima: ["#FFE9C9", "#F9C795"], anya: ["#FBEFD2", "#C9DDB4"], guest: ["#FFE3D0", "#F2B79C"] };
+  const bust = (k, o) => `<svg class="bust" viewBox="0 0 240 260" aria-hidden="true">${person(k, o)}</svg>`;
+  const face = k => { const id = "fc" + ++uid; return `<svg class="face" viewBox="0 0 120 120" aria-hidden="true"><clipPath id="${id}"><circle cx="60" cy="60" r="60"/></clipPath><linearGradient id="${id}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${BG[k][0]}"/><stop offset="1" stop-color="${BG[k][1]}"/></linearGradient><g clip-path="url(#${id})"><path d="M0 0h120v120H0z" fill="url(#${id}b)"/><g transform="translate(-18 1) scale(.65)">${person(k)}</g></g></svg>`; };
 
-  const tree = (x, y, s, a, b) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-2 0h4v22h-4z" fill="#5F7F73"/><ellipse cx="0" cy="-8" rx="13" ry="18" fill="${a}"/><path d="M0-26c8 0 13 8 13 18S8 10 0 10z" fill="${b}"/></g>`;
-  const cloud = (x, y, s) => `<path transform="translate(${x} ${y}) scale(${s})" d="M10 20a10 10 0 0 1 2-20 14 14 0 0 1 26-3 11 11 0 0 1 14 10 7 7 0 0 1-2 13z" fill="#fff"/>`;
-  // разговор на фоне холмов: я и собеседник
-  const scene = me => `<svg class="scene" viewBox="0 0 390 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-    <path d="M0 0h390v300H0z" fill="#DDF3E8"/><circle cx="292" cy="104" r="40" fill="#FBE6A6"/><circle cx="292" cy="104" r="58" fill="#FBE6A6" opacity=".35"/>
-    ${cloud(40, 92, 1)}${cloud(214, 74, .7)}
-    <path d="M0 182c50-42 96-44 150-14s92 14 132-10 74-24 108-8v150H0z" fill="#C2E9D9"/>
-    ${tree(22, 168, .8, "#8FD0B7", "#7CC2A8")}${tree(352, 150, .9, "#8FD0B7", "#7CC2A8")}${tree(374, 158, .65, "#8FD0B7", "#7CC2A8")}
-    <path d="M0 226c60-36 120-28 180-8s130 18 210-20v102H0z" fill="#9AD7BE"/>
-    ${tree(196, 206, 1, "#4FB18F", "#3E9F7E")}${tree(176, 212, .7, "#4FB18F", "#3E9F7E")}
-    <g transform="translate(22 142) scale(1.250)">${person(me, { look: 1, talk: true })}</g>
-    <g transform="translate(222 146) scale(1.220)">${person("guest", { look: -1 })}</g>
-    <g font-family="Geologica, sans-serif" font-weight="700" font-size="17"><path d="M130 124h74a16 16 0 0 1 16 16v8a16 16 0 0 1-16 16h-52l-15 11 2-12a16 16 0 0 1-13-15v-8a16 16 0 0 1 4-16z" fill="${INK}"/><text x="173" y="150" text-anchor="middle" fill="#fff">Hello!</text></g>
-    <path d="M0 278c70-20 130-14 200-2s130 8 190-8v32H0z" fill="#7CC9AB"/></svg>`;
+  /* Горы. Свет падает справа, где солнце: правый склон светлый, левый в тени, чем дальше, тем больше дымки.
+     Весь курс — одна тропа к вершине: каждая тема — шаг, пройденное светится, на текущем шаге портрет, наверху флаг.
+     Рисунок случайный, но всегда одинаковый. */
+  const rnd = seed => () => (seed = (seed * 16807 + 11) % 2147483647) / 2147483647;
+  const f1 = v => +v.toFixed(1), P = a => a.map(p => f1(p[0]) + " " + f1(p[1])).join("L");
+  // одна гора: x, y — вершина, hw — полуширина, b — подножие
+  function mount(x, y, hw, b, c, seed) {
+    const R = rnd(seed * 911 + 7), H = b - y, n = 14; for (let k = 0; k < 4; k++) R();
+    const side = m => { const a = [[x, y]]; for (let k = 1; k <= n; k++) { const t = k / n; a.push([x + m * hw * (Math.pow(t, 1.12) + (k < n ? (R() - .5) * .07 : 0)), y + H * (t + (k < n ? (R() - .5) * .035 : 0))]); } return a; };
+    const L = side(-1), G = side(1), S = [[x, y]];
+    for (let k = 1; k <= n; k++) { const t = k / n; S.push([x + hw * ((k % 2 ? .1 : -.05) * (.4 + t) + (R() - .5) * .07 + t * .06), y + H * t]); }
+    const at = (a, t) => { const q = t * n, k = Math.min(n - 1, q | 0), d = q - k; return [a[k][0] + (a[k + 1][0] - a[k][0]) * d, a[k][1] + (a[k + 1][1] - a[k][1]) * d]; };
+    let o = `<path d="M${P(L)}L${P(S.slice().reverse())}z" fill="${c.shade}"/><path d="M${P(S)}L${P(G.slice().reverse())}z" fill="${c.lit}"/>`;
+    // отроги: от гребня вниз, на светлой стороне тень, на тёмной свет
+    [[1, .2, .62, .5], [1, .4, .86, .42], [1, .56, 1, .62], [-1, .16, .58, .5], [-1, .36, .84, .45], [-1, .54, 1, .66]].forEach(([m, t0, t1, u]) => {
+      const a = at(S, t0), e = at(S, t1), g = at(m > 0 ? G : L, t1), z = [e[0] + (g[0] - e[0]) * u, e[1]], mid = [(a[0] + z[0]) / 2 + m * hw * .03, (a[1] + z[1]) / 2 - H * .02], w = hw * .13;
+      o += `<path d="M${P([a, mid, z, [z[0] - m * w * 1.300, z[1] + H * .01], [mid[0] - m * w * .5, mid[1] + H * .06]])}z" fill="${m > 0 ? c.shade : c.lit}" opacity="${m > 0 ? .5 : .28}"/>`;
+    });
+    if (c.snow) {
+      const cap = (E, m) => { const top = [], low = [], K = 7, h = c.snow; for (let k = 0; k <= K; k++) top.push(at(E, k / K * h)); const e = at(E, h), v = at(S, h * .92);
+        for (let k = 1; k < 6; k++) { const t = k / 6; low.push([e[0] + (v[0] - e[0]) * t, e[1] + (v[1] - e[1]) * t + H * (k % 2 ? .06 : -.05) * (.7 + R() * .6)]); }
+        const sp = []; for (let k = K; k > 0; k--) sp.push(at(S, k / K * h * .92)); return `<path d="M${P(top.concat(low, sp))}z" fill="${m > 0 ? "#FFFBF2" : "#C9D3DF"}"/>`; };
+      o += cap(L, -1) + cap(G, 1);
+    }
+    return o;
+  }
+  // ель: ярусы с опущенными лапами, правая сторона светлее
+  function fir(x, y, h, R) {
+    const w = h * (.2 + R() * .06), T = [0, .3, .52, .76, 1]; let l = `M${f1(x)} ${f1(y - h)}`, back = "";
+    for (let k = 1; k < 5; k++) { const yy = y - h + h * T[k] * .93, ww = w * (.32 + k * .19); l += `L${f1(x - ww)} ${f1(yy + h * .03)}L${f1(x - ww * .45)} ${f1(yy - h * .02)}`; back = `L${f1(x + ww * .45)} ${f1(yy - h * .02)}L${f1(x + ww)} ${f1(yy + h * .03)}` + back; }
+    // справа налево собрано снизу вверх
+    let rt = ""; for (let k = 4; k > 0; k--) { const yy = y - h + h * T[k] * .93, ww = w * (.32 + k * .19); rt += `L${f1(x + ww * .45)} ${f1(yy - h * .02)}L${f1(x + ww)} ${f1(yy + h * .03)}L${f1(x + ww * .3)} ${f1(yy - h * .12)}`; }
+    const st = `L${f1(x - w * .1)} ${f1(y)}V${f1(y + h * .06)}H${f1(x + w * .1)}V${f1(y)}`;
+    return [l + st + rt + "z", `M${f1(x)} ${f1(y - h)}L${f1(x)} ${f1(y - h * .05)}` + rt + "z"];
+  }
+  // холм: плавная линия, лес по гребню густеет рощами
+  function hill(w, h, y, amp, c, seed, th, dens) {
+    const R = rnd(seed * 577 + 31); for (let k = 0; k < 4; k++) R();
+    const a = R() * 6, b = R() * 6, fy = x => y - amp * (.6 * Math.sin(x / w * 4.1 + a) + .3 * Math.sin(x / w * 9.3 + b) + .1 * Math.sin(x / w * 21 + a)), id = "hl" + ++uid;
+    let d = `M-20 ${f1(fy(-20))}`; for (let x = -10; x <= w + 20; x += 10) d += `L${x} ${f1(fy(x))}`;
+    let dark = "", lit = "";
+    for (let x = -8; x < w + 8; x += th * (.26 + R() * .3)) {
+      const g = .5 + .5 * Math.sin(x / w * 13 + b * 2); if (R() > dens * (.25 + g)) continue;
+      const q = th * (.55 + R() * .55) * (.7 + g * .4), t = fir(x, fy(x) + th * .16 + R() * th * .2, q, R); dark += t[0]; lit += t[1];
+    }
+    return `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></linearGradient><path d="${dark}" fill="${c[2]}"/><path d="${lit}" fill="${c[3]}" opacity=".75"/><path d="${d}V${h}H-20z" fill="url(#${id})"/><path d="${d}" fill="none" stroke="#FFF3D0" stroke-opacity=".28" stroke-width="1.200"/>`;
+  }
+  const haze = (w, y, h, o) => { const id = "hz" + ++uid; return `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--sky2)" stop-opacity="0"/><stop offset="1" style="stop-color:var(--sky2)" stop-opacity="${o}"/></linearGradient><path d="M-20 ${f1(y)}H${w + 20}V${f1(y + h)}H-20z" fill="url(#${id})"/>`; };
+  const cloud = (x, y, k, o) => `<path transform="translate(${x} ${y}) scale(${k})" opacity="${o}" d="M-44 8C-52 8-54-2-45-4-45-14-31-18-24-11-19-24 2-25 8-12 16-20 31-15 30-4 41-6 48 6 38 8z" fill="#FFFDF8"/>`;
+  const FAR = { lit: "#DCD3BC", shade: "#B9C2B8" }, MID = { lit: "#C3C7A3", shade: "#8FA998" }, TOP = { lit: "#C9B892", shade: "#7F9A90", snow: .36 };
+  const H1 = ["#9DBB86", "#BFD0A3", "#7FA578", "#A9C48C"], H2 = ["#6A9C73", "#86AE7E", "#4C8466", "#7FAE77"], H3 = ["#3B7C5F", "#4C8A67", "#2A664F", "#5A9670"], H4 = ["#1F5142", "#1C4A3B", "#1A4537", "#347058"];
+
+  // o: { w, h, top: вершина, ground: передний план, states: [2, 1, 0], sun: [x, y, r], who }
+  const memo = new Map();
+  function land(o) {
+    const k = JSON.stringify(o); if (!memo.has(k)) memo.set(k, draw(o));
+    return memo.get(k);
+  }
+  function draw(o) {
+    const { w, h, top, ground } = o, H = ground - top, id = "ld" + ++uid, X = w * .56, y = k => top + H * k, z = Math.max(.5, H / 240);
+    let g = mount(w * .1, y(.3), w * .3, y(.8), FAR, 3) + mount(w * .92, y(.24), w * .32, y(.8), FAR, 5) + mount(w * .34, y(.36), w * .22, y(.8), FAR, 8) + haze(w, y(.4), H * .4, .85)
+      + mount(w * .24, y(.3), w * .3, y(.86), MID, 11) + mount(w * .86, y(.34), w * .28, y(.86), MID, 14) + mount(X, top, w * .4, y(.9), TOP, 21) + haze(w, y(.42), H * .42, .8)
+      + hill(w, h, y(.64), H * .05, H1, 2, 15 * z, .8) + haze(w, y(.66), H * .14, .4) + hill(w, h, y(.76), H * .055, H2, 5, 22 * z, .8) + hill(w, h, y(.88), H * .05, H3, 9, 30 * z, .7);
+    const front = hill(w, h, y(1), H * .035, H4, 12, 44 * z, .4);
+    let trail = "", pin = "";
+    if (o.states) {
+      const n = o.states.length, cur = o.states.indexOf(1), done = cur < 0 ? (o.states.every(x => x === 2) ? n : 0) : cur, sub = 10;
+      // чем выше, тем меньше шаг и уже петли — так тропа уходит вдаль
+      const pt = t => { const v = 1 - Math.pow(1 - t, 1.350); return [w * .3 + (X - w * .3) * v + Math.sin(v * 13.200) * w * .2 * Math.pow(1 - v, .9), y(.985) - (y(.985) - top - 3) * v]; };
+      const seg = (a, b) => { const q = []; for (let k = 0; k <= sub; k++) q.push(pt(a + (b - a) * k / sub)); return "M" + P(q); };
+      for (let k = 0; k < n; k++) { const t = k / n, sw = f1(4.500 * (1 - t) + 1.300), d = seg(t, (k + 1) / n); trail += `<path d="${d}" fill="none" stroke="#5B4A2C" stroke-opacity=".22" stroke-width="${f1(sw + 2)}" stroke-linecap="round" transform="translate(0 1)"/><path d="${d}" fill="none" stroke="${k < done ? "#FFA25E" : "#FFF6E4"}" stroke-width="${sw}" stroke-linecap="round"/>`; }
+      for (let k = 0; k < n; k++) { const q = pt(k / n), rr = 4.200 * (1 - k / n) + 1.300; trail += `<circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="${f1(rr)}" fill="${k < done ? "#FFF6E4" : "#D9C8A0"}" stroke="${k < done ? "#F07E3E" : "#8C7B54"}" stroke-width="${f1(rr * .42)}"/>`; }
+      trail += `<path d="M${f1(X)} ${f1(top + 2)}v-24" stroke="#5B4030" stroke-width="2" stroke-linecap="round"/><path d="M${f1(X + 1)} ${f1(top - 22)}c6-3 10 3 17 0l-3 6 3 6c-7 3-11-3-17 0z" fill="#E4513F"/>`;
+      if (cur >= 0 && o.who) { const q = pt(cur / n), px = Math.max(34, Math.min(w - 34, q[0])); pin = `<ellipse cx="${f1(px)}" cy="${f1(q[1] + 1)}" rx="9" ry="3" fill="#23332B" opacity=".3"/><g transform="translate(${f1(px)} ${f1(q[1])})"><path d="M0 0C-7-10-26-17-26-38a26 26 0 0 1 52 0C26-17 7-10 0 0z" fill="#fff"/><svg x="-22.500" y="-60.500" width="45" height="45" viewBox="0 0 120 120">${face(o.who)}</svg></g>`; }
+    }
+    const s = o.sun ? `<radialGradient id="${id}g"><stop offset="0" style="stop-color:var(--sun1)" stop-opacity=".8"/><stop offset=".4" style="stop-color:var(--sun1)" stop-opacity=".28"/><stop offset="1" style="stop-color:var(--sun1)" stop-opacity="0"/></radialGradient><linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--sun1)"/><stop offset="1" style="stop-color:var(--sun2)"/></linearGradient><circle cx="${o.sun[0]}" cy="${o.sun[1]}" r="${o.sun[2] * 3.200}" fill="url(#${id}g)"/><circle cx="${o.sun[0]}" cy="${o.sun[1]}" r="${o.sun[2]}" fill="url(#${id}s)"/>${cloud(o.sun[0] + 34, o.sun[1] + 24, .8, .85)}${cloud(w * .16, top + 20, .75, .7)}<path d="M${f1(w * .3)} ${f1(top - 6)}q5-5 8 0 4-5 8 0M${f1(w * .37)} ${f1(top + 7)}q4-4 6 0 3-4 6 0" fill="none" stroke="#6B6A5C" stroke-width="1.400" stroke-linecap="round" opacity=".7"/>` : "";
+    // солнце и горы — разные слои: при наклоне телефона они сдвигаются по-разному, и появляется глубина
+    const layer = (cls, x) => `<svg class="land ${cls}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${x}</svg>`;
+    return (s ? layer("l-sun", s) : "") + layer("l-hill", g + front + trail + pin);
+  }
+  // пейзаж переводчика: дальние горы за спинами собеседников и лес перед ними
+  const strip = x => `<svg viewBox="0 0 390 130" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${x}</svg>`;
+  const live = [
+    strip(mount(40, 40, 110, 120, FAR, 3) + mount(330, 34, 120, 120, FAR, 5) + haze(390, 60, 60, .8) + mount(196, 16, 130, 124, TOP, 21) + haze(390, 58, 62, .85) + hill(390, 130, 96, 7, H1, 2, 13, .8)),
+    strip(hill(390, 130, 108, 5, H2, 5, 17, .8) + hill(390, 130, 121, 4, ["#2F6E55", "#2F6E55", "#275F4A", "#4C8A67"], 9, 22, .55))
+  ];
 
   // значки тем: линия + мятная заливка (класс m)
   const T = {
@@ -94,5 +133,5 @@ const ART = (() => {
     "🏆": '<path class="m" d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8.500 20.500h7"/>'
   };
   const topic = e => T[e] ? `<svg class="tp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[e]}</svg>` : e;
-  return { bust, face, scene, topic };
+  return { bust, face, land, live, topic };
 })();

@@ -6,123 +6,216 @@
 const LIVE = (() => {
   const URL_ = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
   const MODEL = "models/gemini-4-live-translate";
-  const QUIET = 550, HOLD = 20000, IDLE = 5 * 60000, RETRIES = 3;
+  // разговор-роль: у первой модели бесплатный тариф без дневного предела, вторая (20 запросов в день) запасная
+  const CHAT = ["models/gemini-4-live", "models/gemini-live-1"];
+  const QUIET = 550, HOLD = 20000, IDLE = 5 * 60000, RETRIES = 9;
   const WORKLET = `registerProcessor("mic", class extends AudioWorkletProcessor {
     constructor() { super(); this.b = new Int16Array(1600); this.n = 0; }
     process(i) { const c = i[0][0]; if (c) for (let k = 0; k < c.length; k++) {
       this.b[this.n++] = Math.max(-1, Math.min(1, c[k])) * 32767;
       if (this.n === 1600) { this.port.postMessage(this.b.slice()); this.n = 0; } } return true; } });`;
-  /* Проигрыватель в звуковом потоке: куски из сети склеиваются в непрерывную речь, занятый экран звук не рвёт.
-     Сначала копится небольшой запас. Если сеть всё же не успела, запас растёт, чтобы следующий раз не заикаться. */
-  const PLAYER = `registerProcessor("out", class extends AudioWorkletProcessor {
-    constructor(o) { super(); this.q = []; this.p = 0; this.have = 0; this.on = false; this.g = 0; this.since = 1e9; this.dry = 1e9; this.busy = false;
-      this.need = (o.processorOptions.need || .35) * sampleRate;
-      this.port.onmessage = e => {
-        if (!this.on && !this.have && this.dry < sampleRate * .8) { this.need = Math.min(sampleRate * 1.2, this.need * 1.6); this.port.postMessage({ need: this.need / sampleRate }); }
-        this.q.push(e.data); this.have += e.data.length; this.since = 0; }; }
-    process(i, o) {
-      const c = o[0][0], n = c.length;
-      if (!this.on && this.have && (this.have >= this.need || this.since > sampleRate * .3)) this.on = true;
-      for (let k = 0; k < n; k++) {
-        if (!this.on || !this.have) { c[k] = 0; continue; }
-        const b = this.q[0];
-        // короткое нарастание и спад убирают щелчки на краях
-        this.g = this.have < 120 ? Math.min(this.g, this.have / 120) : Math.min(1, this.g + 1 / 120);
-        c[k] = b[this.p++] / 32768 * this.g; this.have--;
-        if (this.p === b.length) { this.q.shift(); this.p = 0; }
-        if (!this.have) { this.on = false; this.g = 0; this.dry = 0; }
+  /* Проигрыватель. Голос приходит из сети пачками, иногда медленнее, чем звучит. Поэтому сначала копим запас,
+     и только потом играем одним куском; всё, что пришло следом, ставится в очередь встык, без щелей.
+     Если запаса не хватило, он растёт и запоминается на телефоне: следующая фраза уже не прервётся.
+     Длинная тишина внутри перевода (модель ждала продолжения речи) укорачивается.
+     Скрипа быть не должно: у каждого канала своя очередь, начало и конец звука плавные, склейки сглажены. */
+  const RATE = 24000, KEEP_SIL = RATE * .22, FADE = 144, CFG = "a1_live_buf";
+  function Player(ctx, now = Date.now) {
+    let cfg = { need: 1, gap: .6 };
+    try { cfg = Object.assign(cfg, JSON.parse(localStorage.getItem(CFG) || "{}")); } catch (e) {}
+    const lanes = new Map(), vol = ctx.createGain(), LAG = Math.max(.03, Math.min(.2, ctx.baseLatency || 0)) * RATE;
+    vol.gain.value = 0; vol.connect(ctx.destination);
+    let env = [], end = 0, fadeAt = 0, on = false, who = null, dry = 0, clean = true;
+    const st = { chunks: 0, sec: 0, maxGap: 0, breaks: 0, phrases: 0, cut: 0 };
+    const keep = () => { try { localStorage.setItem(CFG, JSON.stringify(cfg)); } catch (e) {} };
+    const lane = id => { if (!lanes.has(id)) lanes.set(id, { q: [], have: 0, sil: 0, last: 0, prev: 0, gap: false, loud: false }); return lanes.get(id); };
+    const any = () => { for (const l of lanes.values()) if (l.have) return l; return null; };
+    function trim(l, a) {
+      const out = new Int16Array(a.length); let n = 0; l.loud = false;
+      for (let i = 0; i < a.length; i += 240) {
+        const e = Math.min(i + 240, a.length); let loud = false;
+        for (let k = i; k < e; k++) if (a[k] > 160 || a[k] < -160) { loud = true; break; }
+        l.sil = loud ? 0 : l.sil + e - i; if (loud) l.loud = true;
+        if (!loud && l.sil > KEEP_SIL) { l.gap = true; continue; }
+        out.set(a.subarray(i, e), n);
+        // после вырезанной тишины волна продолжается с того же места, без ступеньки
+        if (l.gap) { const d = l.prev - a[i], m = Math.min(96, e - i); for (let k = 0; k < m; k++) out[n + k] += d * (1 - k / m); l.gap = false; }
+        n += e - i; l.prev = out[n - 1];
       }
-      this.since += n; if (!this.on) this.dry += n;
-      const busy = this.on || this.have > 0 || this.dry < sampleRate * .5;
-      if (busy !== this.busy) { this.busy = busy; this.port.postMessage({ busy }); }
-      return true; } });`;
-  let need = 0.35; // запас звука в секундах, подстраивается под связь
+      st.cut += (a.length - n) / RATE;
+      return out.subarray(0, n);
+    }
+    function flush(l, fresh) {
+      if (!l.have) return;
+      const have = l.have, buf = ctx.createBuffer(1, have, RATE), ch = buf.getChannelData(0), g = vol.gain; let k = 0;
+      // чуть тише предела, чтобы громкие слоги не хрипели в динамике
+      l.q.forEach(a => { for (let i = 0; i < a.length; i++) ch[k++] = a[i] * .92 / 32768; });
+      // стык считаем в отсчётах, чтобы между кусками не было ни щели, ни щелчка
+      for (let i = 0; i < have; i += 1200) { let m = 0; const e = Math.min(have, i + 1200); for (let x = i; x < e; x += 6) m += ch[x] * ch[x]; env.push([end + i, Math.sqrt(m / ((e - i) / 6))]); }
+      const n = ctx.createBufferSource(); n.buffer = buf; n.connect(vol); n.start(end / RATE);
+      if (fresh) { g.setValueAtTime(0, end / RATE); g.linearRampToValueAtTime(1, (end + FADE) / RATE); }
+      else g.cancelScheduledValues((fadeAt - 1) / RATE); // звук продолжается, затухание переносим дальше
+      end += have; l.q = []; l.have = 0; fadeAt = Math.max(end - FADE, fadeAt);
+      g.setValueAtTime(1, fadeAt / RATE); g.linearRampToValueAtTime(0, end / RATE);
+    }
+    // после начала затухания дописывать поздно: звук спокойно кончается, продолжение начнётся заново
+    function settle() { if (on && ctx.currentTime * RATE >= fadeAt - LAG) { on = false; dry = now() + Math.max(0, end / RATE - ctx.currentTime) * 1000; } }
+    return {
+      st, cfg,
+      push(a, id = "") {
+        settle();
+        const l = lane(id), t = now(), g = l.last ? (t - l.last) / 1000 : 0;
+        a = trim(l, a); st.chunks++; st.sec += a.length / RATE;
+        // тишина молчащего канала в чужую речь не попадает
+        if (!a.length || (!l.loud && !l.have && !(on && who === l))) return;
+        if (g && g < 3) st.maxGap = Math.max(st.maxGap, g);
+        // запас кончился раньше, чем пришёл следующий кусок, — это и есть «прерывается»
+        if (who === l && !on && !l.have && dry && t - dry < 1500) { st.breaks++; clean = false; cfg.need = Math.min(5, cfg.need * 1.8); cfg.gap = Math.min(2.2, Math.max(cfg.gap, g * 1.2)); keep(); }
+        l.last = t; l.q.push(a); l.have += a.length;
+        if (on && who === l) flush(l);
+      },
+      tick(free) {
+        settle();
+        if (on || !free) return;
+        // начатую фразу не перебиваем другим каналом
+        const l = who && who.have ? who : now() - dry < 900 ? null : any();
+        if (!l || ((l.have < cfg.need * RATE || l.q.length < 2) && now() - l.last < cfg.gap * 1000)) return;
+        if (now() - dry > 1500) { if (clean && st.phrases) { cfg.need = Math.max(.8, cfg.need * .96); cfg.gap = Math.max(.5, cfg.gap * .96); keep(); } st.phrases++; clean = true; }
+        on = true; who = l; fadeAt = 0; end = Math.max(end, Math.ceil((ctx.currentTime + .05) * RATE + LAG)); flush(l, true);
+      },
+      // собеседник передумал отвечать: то, что ещё не зазвучало, выбрасываем
+      drop(id = "") { const l = lane(id); if (on && who === l) return; l.q = []; l.have = 0; l.gap = false; },
+      has: () => !!any(),
+      // громкость того, что звучит прямо сейчас
+      level() { const f = ctx.currentTime * RATE; while (env.length && env[0][0] + 1200 <= f) env.shift(); return env.length && env[0][0] <= f ? env[0][1] : 0; },
+      busy: () => { settle(); return on || (dry > 0 && now() - dry < 500 + 1000 * Math.min(.4, ctx.outputLatency || 0)); },
+      // выключаем мягко, а не обрывом
+      close() { const t = ctx.currentTime; vol.gain.cancelScheduledValues(0); vol.gain.setTargetAtTime(0, t, .008); setTimeout(() => vol.disconnect(), 70); }
+    };
+  }
+  let lost = 0, player = null;
+  // что было со звуком в последнем разговоре — показываем в настройках
+  const report = () => player && player.st.chunks ? { ...player.st, need: player.cfg.need, gap: player.cfg.gap, lost: lost / 10 } : null;
   const b64 = pcm => btoa(String.fromCharCode.apply(null, new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength)));
   const SILENCE = b64(new Int16Array(1600));
   let cur = null;
 
+  /* Звуковая часть готовится один раз и заранее, а между разговорами спит:
+     раньше она создавалась заново при каждом включении, и экран на это время замирал. */
+  let au = null;
+  function audio() {
+    if (au && au.out.state !== "closed" && au.inp.state !== "closed") return au;
+    const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
+    const a = au = { out: new AudioContext({ sampleRate: RATE, latencyHint: "playback" }), inp: new AudioContext({ sampleRate: 16000 }) };
+    a.mod = a.inp.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url)); a.mod.catch(() => {});
+    return a;
+  }
+  function dropAudio() { const a = au; au = null; if (a) [a.inp, a.out].forEach(x => { if (x.state !== "closed") x.close().catch(() => {}); }); }
+
   /* voice: имя готового голоса; без него Gemini подражает голосу говорящего.
-     o: { key, voice, sides: [{ id, code, hint }], onState(name, text), onIn(id, text), onOut(id, text) } */
+     o: { key, voice, sides: [{ id, code, hint }], onState(name, text), onIn(id, text), onOut(id, text) }
+     chat: true — не перевод, а разговор: один канал, hint — функция, first — чем начать, ещё onTurn() и onCut() */
   // echoCancellation выключен намеренно: с ним Android играет звук как в телефонном звонке, глухо. Эха нет — пока звучит перевод, микрофон закрыт
   async function start(o) {
     stop();
-    const me = cur = { o, chans: [], queue: [], busy: false, freeAt: 0, floor: 0.01, voiceAt: 0, heldAt: 0, lastUse: Date.now(), state: "" };
+    const me = cur = { o, chans: [], floor: 0.01, voiceAt: 0, heldAt: 0, lastUse: Date.now(), state: "" };
     set(me, "connect");
     try {
-      // контексты создаём сразу, пока действует нажатие пользователя
-      me.out = new AudioContext({ sampleRate: 24000, latencyHint: "playback" }); me.inp = new AudioContext({ sampleRate: 16000 });
+      // звук включаем сразу, пока действует нажатие пользователя
+      const a = audio(); me.out = a.out; me.inp = a.inp;
       me.out.resume(); me.inp.resume();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
       if (cur !== me) { stream.getTracks().forEach(t => t.stop()); return; }
       me.stream = stream;
-      const load = (ctx, code) => { const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" })); return ctx.audioWorklet.addModule(url).then(() => URL.revokeObjectURL(url)); };
-      await Promise.all([load(me.inp, WORKLET), load(me.out, PLAYER)]);
+      await a.mod;
       if (cur !== me) return;
-      me.play = new AudioWorkletNode(me.out, "out", { numberOfInputs: 0, outputChannelCount: [1], processorOptions: { need } });
-      me.play.port.onmessage = e => {
-        if (e.data.need) need = e.data.need;
-        else { me.busy = e.data.busy; if (!me.busy) me.freeAt = Date.now() + 1000 * Math.min(.4, me.out.outputLatency || 0); }
-      };
-      me.play.connect(me.out.destination);
+      me.play = player = Player(me.out); lost = 0;
       const src = me.inp.createMediaStreamSource(stream), node = new AudioWorkletNode(me.inp, "mic"), mute = me.inp.createGain();
       mute.gain.value = 0; src.connect(node); node.connect(mute); mute.connect(me.inp.destination);
       node.port.onmessage = e => mic(me, e.data);
+      me.nodes = [src, node, mute];
       stream.getAudioTracks()[0].onended = () => { if (cur === me) end(me, "Микрофон отключился"); };
       o.sides.forEach(s => { const c = { s, wait: [], ready: false, tries: 0 }; me.chans.push(c); open(me, c); });
-      me.timer = setInterval(() => tick(me), 100);
+      me.timer = setInterval(() => tick(me), 50);
       if (navigator.wakeLock) navigator.wakeLock.request("screen").then(w => { if (cur === me) me.wake = w; else w.release(); }).catch(() => {});
     } catch (e) {
-      if (cur === me) end(me, e.name === "NotAllowedError" ? "Разрешите доступ к микрофону в настройках браузера" : e.name === "NotFoundError" ? "Микрофон не найден" : "Живой перевод не запустился: " + (e.message || e.name));
+      if (cur === me) dropAudio();
+      if (cur === me) end(me, e.name === "NotAllowedError" ? "Разрешите доступ к микрофону в настройках браузера" : e.name === "NotFoundError" ? "Микрофон не найден" : name(me) + " не запустился: " + (e.message || e.name));
     }
   }
+  const name = me => me.o.chat ? "Разговор" : "Живой перевод";
   function open(me, c) {
     const ws = c.ws = new WebSocket(URL_ + encodeURIComponent(me.o.key));
-    c.ready = false;
-    ws.onopen = () => ws.send(JSON.stringify({ setup: {
+    c.ready = false; c.half = "";
+    // на слабой связи соединение может зависнуть: не ждём, пробуем заново
+    const slow = setTimeout(() => { if (cur === me && c.ws === ws && !c.ready) { ws.onclose({ code: "долго нет ответа", reason: "" }); try { ws.close(); } catch (e) {} } }, 8000);
+    ws.onopen = () => ws.send(JSON.stringify({ setup: me.o.chat ? {
+      model: CHAT[me.spare || 0], systemInstruction: { parts: [{ text: c.s.hint() }] }, inputAudioTranscription: {}, outputAudioTranscription: {},
+      // ученик подбирает слова: пауза посреди фразы — ещё не конец
+      realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 1200, endOfSpeechSensitivity: "END_SENSITIVITY_LOW" } },
+      sessionResumption: c.handle ? { handle: c.handle } : {},
+      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { languageCode: c.s.code, voiceConfig: { prebuiltVoiceConfig: { voiceName: me.o.voice } } } } } : {
       model: MODEL, systemInstruction: { parts: [{ text: c.s.hint }] }, inputAudioTranscription: {}, outputAudioTranscription: {},
       generationConfig: { responseModalities: ["AUDIO"], ...(me.o.voice ? { speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: me.o.voice } } } } : {}),
         translationConfig: { targetLanguageCode: c.s.code, echoTargetLanguage: false } } } }));
     let chain = Promise.resolve();
     ws.onmessage = e => {
       // Blob читается асинхронно — цепочка сохраняет порядок звука
-      chain = chain.then(async () => { const t = typeof e.data === "string" ? e.data : await e.data.text(); if (cur === me && c.ws === ws) take(me, c, JSON.parse(t)); }).catch(() => {});
+      chain = chain.then(async () => { const t = typeof e.data === "string" ? e.data : await e.data.text(); if (cur === me && (c.ws === ws || c.old === ws)) take(me, c, JSON.parse(t)); }).catch(() => {});
     };
     ws.onclose = e => {
+      clearTimeout(slow);
       if (cur !== me || c.ws !== ws) return;
-      c.ready = false;
+      const was = c.ready; c.ready = false; c.ws = null;
+      if (me.o.chat) {
+        // продолжить прежний разговор не вышло — начинаем связь заново, ход разговора есть в указаниях
+        if (!was && c.handle) { c.handle = ""; return open(me, c); }
+        if (/quota|limit|exceed|not found|not supported|invalid/i.test(e.reason) && !me.spare) { me.spare = 1; c.handle = ""; return open(me, c); }
+      }
       // ключ, лимит, неверный запрос — повтор не поможет
       if (/key|quota|limit|exceed|billing|permission|not found|invalid/i.test(e.reason) || ++c.tries > RETRIES)
-        return end(me, /quota|limit|exceed|billing/i.test(e.reason) ? "Бесплатный лимит живого перевода исчерпан. Пока пользуйтесь кнопками" : "Живой перевод прервался: " + (e.reason || "нет связи (" + e.code + ")"));
+        return end(me, /quota|limit|exceed|billing/i.test(e.reason) ? me.o.chat ? "Бесплатный лимит разговоров на сегодня исчерпан" : "Бесплатный лимит живого перевода исчерпан. Пока пользуйтесь кнопками" : name(me) + " прервался: " + (e.reason || "нет связи (" + e.code + ")"));
       set(me, "connect");
-      setTimeout(() => { if (cur === me) open(me, c); }, 400 * c.tries);
+      setTimeout(() => { if (cur === me) open(me, c); }, Math.min(3000, 400 * c.tries));
     };
   }
   function take(me, c, m) {
     if (m.setupComplete) {
       c.ready = true;
       c.wait.forEach(d => send(c, d)); c.wait = [];
+      if (me.o.chat && !c.hi) { c.hi = true; c.ws.send(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text: me.o.first }] }], turnComplete: true } })); }
       if (me.chans.every(x => x.ready)) set(me, "listen");
     }
-    if (m.goAway) { const old = c.ws; open(me, c); setTimeout(() => old.close(1000), 1500); return; }
+    if (m.goAway) {
+      // сервер меняет соединение: старое ещё договаривает начатую фразу
+      if (c.old) return;
+      const old = c.old = c.ws; open(me, c); setTimeout(() => { c.old = null; old.close(1000); }, 5000); return;
+    }
+    if (m.sessionResumptionUpdate && m.sessionResumptionUpdate.resumable && m.sessionResumptionUpdate.newHandle) c.handle = m.sessionResumptionUpdate.newHandle;
     const s = m.serverContent; if (!s) return;
     c.tries = 0;
+    if (s.interrupted && me.o.chat) { me.play.drop(c.s.id); me.o.onCut(); }
     if (s.inputTranscription && s.inputTranscription.text) { me.lastUse = Date.now(); me.o.onIn(c.s.id, s.inputTranscription.text); }
     if (s.outputTranscription && s.outputTranscription.text) me.o.onOut(c.s.id, s.outputTranscription.text);
     ((s.modelTurn && s.modelTurn.parts) || []).forEach(p => {
       if (!p.inlineData || !p.inlineData.data) return;
-      const raw = atob(p.inlineData.data), n = raw.length >> 1, buf = new Int16Array(n);
+      // отсчёт из двух байтов может разорваться между пачками: половинку придерживаем, иначе вместо голоса треск
+      const raw = (c.half || "") + atob(p.inlineData.data), n = raw.length >> 1, buf = new Int16Array(n);
+      c.half = raw.length & 1 ? raw[raw.length - 1] : "";
       if (!n) return;
       for (let i = 0; i < n; i++) buf[i] = raw.charCodeAt(2 * i) | raw.charCodeAt(2 * i + 1) << 8;
-      if (!me.queue.length) me.heldAt = Date.now();
-      me.queue.push(buf);
+      if (!me.play.has()) me.heldAt = Date.now();
+      me.play.push(buf, c.s.id);
     });
+    if (s.turnComplete && me.o.chat) me.o.onTurn();
     pump(me);
   }
   const send = (c, data) => {
     // плохая связь: лучше пропустить кусочек, чем копить отставание
-    if (c.ws.readyState === 1 && c.ws.bufferedAmount < 200000) c.ws.send(JSON.stringify({ realtimeInput: { audio: { data, mimeType: "audio/pcm;rate=16000" } } }));
+    if (!c.ws || c.ws.readyState !== 1) return;
+    if (c.ws.bufferedAmount > 200000) lost++; else c.ws.send(JSON.stringify({ realtimeInput: { audio: { data, mimeType: "audio/pcm;rate=16000" } } }));
   };
-  const talking = me => me.busy || Date.now() < me.freeAt;
+  const talking = me => me.play.busy();
   function mic(me, pcm) {
     if (cur !== me) return;
     const closed = talking(me) || (window.speechSynthesis && speechSynthesis.speaking);
@@ -137,31 +230,33 @@ const LIVE = (() => {
     me.chans.forEach(c => { if (c.ready) send(c, data); else { c.wait.push(data); if (c.wait.length > 50) c.wait.shift(); } });
   }
   function pump(me) {
-    if (!me.queue.length) return;
     const now = Date.now();
-    if (!talking(me) && now - me.voiceAt < QUIET && now - me.heldAt < HOLD) return;
-    me.lastUse = now;
-    me.busy = true; // микрофон закрываем сразу, не дожидаясь ответа звукового потока
-    me.queue.splice(0).forEach(buf => me.play.port.postMessage(buf, [buf.buffer]));
+    if (me.play.has() || talking(me)) me.lastUse = now;
+    // начинаем, когда человек замолчал; начатую фразу договариваем
+    me.play.tick(talking(me) || now - me.voiceAt >= QUIET || now - me.heldAt >= HOLD);
   }
   function tick(me) {
     if (cur !== me) return;
     pump(me);
     const sp = talking(me);
-    if (me.o.onLevel) me.o.onLevel(sp ? 0.03 + Math.random() * 0.05 : me.state === "listen" ? me.level || 0 : 0);
+    if (me.o.onLevel) me.o.onLevel(sp ? me.play.level() : me.state === "listen" ? me.level || 0 : 0);
     if (me.chans.every(c => c.ready)) set(me, me.out.state !== "running" || me.inp.state !== "running" ? "tap" : talking(me) ? "speak" : "listen");
-    if (Date.now() - me.lastUse > IDLE) end(me, "Живой перевод выключен: 5 минут тишины");
+    if (Date.now() - me.lastUse > IDLE) end(me, name(me) + " выключен: 5 минут тишины");
   }
   function set(me, s, text) { if (me.state !== s || text) { me.state = s; me.o.onState(s, text || ""); } }
   function end(me, text) { stop(); me.o.onState("off", text); }
   function stop() {
     const me = cur; if (!me) return;
     cur = null; clearInterval(me.timer);
-    me.chans.forEach(c => { try { c.ws.close(1000); } catch (e) {} });
+    me.chans.forEach(c => { [c.ws, c.old].forEach(w => { try { if (w) w.close(1000); } catch (e) {} }); });
     if (me.stream) me.stream.getTracks().forEach(t => t.stop());
-    [me.inp, me.out].forEach(x => { if (x && x.state !== "closed") x.close().catch(() => {}); });
+    (me.nodes || []).forEach(n => n.disconnect());
+    if (me.play) me.play.close();
+    // микрофон и динамик отпускаем, но не разбираем: следующее включение будет мгновенным
+    setTimeout(() => { if (!cur && au) [au.inp, au.out].forEach(x => { if (x.state === "running") x.suspend().catch(() => {}); }); }, 120);
     if (me.wake) me.wake.release().catch(() => {});
   }
   const wakeAudio = () => { if (cur) { cur.out.resume(); cur.inp.resume(); } };
-  return { start, stop, wakeAudio, active: () => !!cur, ok: () => !!(window.AudioWorkletNode && navigator.mediaDevices && window.WebSocket) };
+  const warm = () => { try { audio(); } catch (e) {} };
+  return { start, stop, warm, wakeAudio, report, Player, active: () => !!cur, ok: () => !!(window.AudioWorkletNode && navigator.mediaDevices && window.WebSocket) };
 })();

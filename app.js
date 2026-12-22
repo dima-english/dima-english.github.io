@@ -295,7 +295,7 @@ function beep(ok) {
     });
   } catch (e) {}
   const touched = !navigator.userActivation || navigator.userActivation.hasBeenActive;
-  if (!ok && navigator.vibrate && touched) try { navigator.vibrate(60); } catch (e) {}
+  if (navigator.vibrate && touched) try { navigator.vibrate(ok ? 12 : 60); } catch (e) {}
 }
 
 /* ========== exercise builders ========== */
@@ -509,6 +509,7 @@ function renderStep() {
   }
   body.innerHTML = h;
   body.scrollTop = 0;
+  if (!CALM.matches) body.animate([{ opacity: 0, transform: "translateX(16px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: "cubic-bezier(.2, .8, .2, 1)" });
   bindStep(st);
 }
 
@@ -716,9 +717,64 @@ function finish() {
 function render() {
   if (S.tab === "talk" && !TALK.on()) S.tab = "home";
   $("#tabTalk").hidden = !TALK.on();
-  $("meta[name=theme-color]").content = S.tab === "talk" ? "#E4F5EB" : "#FFFFFF";
+  $("meta[name=theme-color]").content = ({ talk: 1, home: 1, me: 1 })[S.tab] ? "#FFF4E3" : "#FFFCF6";
   $$("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === ({ race: "me", dict: "me", play: "home" }[S.tab] || S.tab)));
   ({ home: homeView, review: reviewView, race: raceView, dict: dictView, me: meView, talk: TALK.view, play: PLAY.view }[S.tab] || homeView)();
+}
+/* Живой экран: небо по времени суток, глубина при наклоне телефона, моргание, мягкий переход между разделами. */
+const CALM = matchMedia("(prefers-reduced-motion: reduce)");
+function sky() { const h = new Date().getHours(); document.documentElement.dataset.sky = h >= 5 && h < 10 ? "dawn" : h >= 10 && h < 17 ? "day" : h >= 17 && h < 21 ? "dusk" : "night"; }
+sky(); setInterval(sky, 60000);
+(() => {
+  // датчик наклона дрожит, поэтому картинка плавно догоняет его, а мелочь не замечает
+  let base = null, want = 0, now = 0, run = false;
+  const step = () => {
+    const p = $(".poster"); now += (want - now) * .07;
+    if (!p || Math.abs(want - now) < .004) { run = false; return; }
+    const a = $(".l-sun", p), b = $(".l-hill", p); if (a) a.style.transform = `translate3d(${(-now * 14).toFixed(2)}px,0,0)`; if (b) b.style.transform = `translate3d(${(now * 7).toFixed(2)}px,0,0) scale(1.05)`;
+    requestAnimationFrame(step);
+  };
+  addEventListener("deviceorientation", e => {
+    if (e.gamma === null || CALM.matches || S.tab !== "home" || document.hidden) return;
+    base = base === null ? e.gamma : base + (e.gamma - base) * .01;
+    const t = Math.max(-1, Math.min(1, (e.gamma - base) / 20)); if (Math.abs(t - want) < .03) return;
+    want = t; if (!run) { run = true; requestAnimationFrame(step); }
+  });
+  // моргают по очереди, а не хором
+  const blink = () => {
+    const l = document.hidden || CALM.matches ? [] : $$(".bust"), b = l[Math.random() * l.length | 0];
+    if (b) { b.classList.add("blink"); setTimeout(() => b.classList.remove("blink"), 150); }
+    setTimeout(blink, (2600 + Math.random() * 3000) / Math.max(1, l.length));
+  };
+  setTimeout(blink, 1500);
+})();
+// Пока человек смотрит на первый экран, в паузах готовим остальные: размеры букв и пейзаж профиля.
+// Иначе первое открытие каждой вкладки подвисает.
+let warmed = false;
+function warm() {
+  if (warmed || !window.requestIdleCallback) return;
+  warmed = true;
+  const box = document.createElement("div"); box.className = "warm"; box.setAttribute("aria-hidden", "true"); document.body.append(box);
+  const abc = "АБВГДЕабвгдежзийклмнопрстуфхцчшщыьэюя 0123456789 abcdefghijklmnop";
+  const jobs = "46/600/-.05 42/600/-.045 40/750/-.025 38/600/-.04 36/600/-.045 34/600/-.045 31/600/-.045 27/600/-.045 27/700/-.03 21/650/0 18/600/0 18/700/0 17/600/0 17/500/0 17/650/0 17/700/0 16/600/0 16/500/0 15/600/0 15/500/0 14/650/0 14/600/0 13/700/0 12/600/0 12/500/0 12/400/0"
+    .split(" ").map(k => () => { const [z, w, l] = k.split("/"); box.innerHTML = `<p style="font-size:${z}px;font-weight:${w};letter-spacing:${l}em">${abc}</p>`; });
+  jobs.push(() => { box.innerHTML = ART.land({ w: 390, h: 150, top: 20, ground: 96 }) + ART.bust(ME); });
+  jobs.push(() => { if (TALK.on() && LIVE.ok()) LIVE.warm(); }); // звук переводчика тоже готовим в паузе
+  const next = () => { const j = jobs.shift(); if (!j) return box.remove(); j(); void box.offsetHeight; requestIdleCallback(next, { timeout: 2000 }); };
+  document.fonts.ready.then(() => requestIdleCallback(next, { timeout: 2000 }));
+}
+let gliding = 0;
+function glide(tab) {
+  if (CALM.matches) return go(tab);
+  // Кнопка отвечает сразу, старый экран гаснет, новый собирается, пока его не видно.
+  // Прозрачность рисует видеочип, поэтому сборка экрана движению не мешает.
+  const me = ++gliding, box = $("#app");
+  $$("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  const out = box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, easing: "ease-in", fill: "forwards" });
+  setTimeout(() => {
+    if (me === gliding) { go(tab); box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: "ease-out" }); }
+    out.cancel();
+  }, 100);
 }
 function go(tab) {
   if (S.tab === "talk" || S.tab === "play") TALK.stop();
@@ -740,12 +796,20 @@ function nowUnits() {
   return list.slice(Math.max(0, i), Math.max(0, i) + 2);
 }
 function homeView() {
+  let ph;
   const nl = nextLesson(), due = dueItems().length, rest = limitHit(), revFirst = due >= REVIEW_FIRST;
   const myLessons = LESSONS.filter(l => visible(l.u));
   const doneAll = myLessons.filter(l => isDone(l.id)).length;
   const floorU = UNITS.filter(visible), doneU = floorU.filter(u => unitDone(u) === u.lessons.length).length;
   const sect = (title, list) => `<h3 class="sec">${title}</h3>` + list.map(unitCard).join("");
-  $("#app").innerHTML = `<div class="top-scene">${ART.scene(ME)}${topBar()}</div>` + `
+  $("#app").innerHTML = `<section class="poster">
+      ${ART.land({ w: 390, h: 620, states: floorU.map(u => unitDone(u) === u.lessons.length ? 2 : nl && nl.u === u ? 1 : 0), top: 262, ground: 478, sun: [322, 232, 32], who: ME })}
+      ${topBar()}
+      <div class="po-t">${nl ? `<div class="kicker">${esc(nl.title)}</div><h1>${esc(nl.u.title)}</h1>` : `<h1>Вершина ваша: курс пройден</h1>`}</div>
+      <div class="po-b"><p>${doneU ? `Пройдено тем: ${doneU} из ${floorU.length}` : "Каждая тема добавит новую гору"}</p>
+      ${revFirst ? `<button class="btn sun big" id="revFirst">Сначала повторить · ${due}</button>` : ""}
+      ${nl && rest ? `<p><b>На сегодня нового хватит.</b> Завтра продолжим.</p><button class="link" id="cont">Всё равно продолжить</button>`
+        : nl ? `<button class="btn ${revFirst ? "ghost" : "sun"} big" id="cont">${doneAll ? "Продолжить" : "Начать"}</button>` : ""}</div></section>
     ${!S.seenIntro ? `<div class="card tutor"><div class="tutor-h">Как пройти курс с нуля до A1</div>
       <ol><li><b>15–20 минут каждый день</b> лучше, чем 3 часа раз в неделю. Держите огонёк.</li>
       <li><b>Говорите вслух всё</b>: каждое слово и фразу повторяйте за диктором.</li>
@@ -753,21 +817,17 @@ function homeView() {
       <li>Ошибки — нормально: задание вернётся в конце урока, а слово — в повторении.</li>
       <li>Тему закрывает тест на 80 %. Не сдали — повторите и попробуйте снова.</li></ol>
       <button class="btn" id="introOk">Понятно, начинаем</button></div>` : ""}
-    <div class="hero">
-      ${nl ? `<div class="kicker">${esc(nl.title)}</div><h1>${esc(nl.u.title)}</h1>` : `<h1>Курс пройден</h1>`}
-      ${VOICE.bars(floorU.map(u => unitDone(u) === u.lessons.length ? 2 : nl && nl.u === u ? 1 : 0))}
-      <p class="muted">Пройдено тем: ${doneU} из ${floorU.length}</p>
-      ${revFirst ? `<button class="btn primary big" id="revFirst">Сначала повторить · ${due}</button>` : ""}
-      ${nl && rest ? `<div class="hero-rest"><b>На сегодня нового хватит</b><small>Пройдено новых уроков: ${newToday()}. Завтра продолжим: ${esc(nl.u.title)} — ${esc(nl.title)}</small><button class="link" id="cont">Всё равно продолжить</button></div>`
-        : nl ? `<button class="btn ${revFirst ? "" : "primary "}big" id="cont">${doneAll ? "Продолжить" : "Начать"}</button>` : ""}
-    </div>
     ${due && !revFirst ? `<div class="card rev-mini" id="revMini"><div><b>${due ? due + " на повторение" : "Повторение сделано ✓"}</b><small>${due ? "Сначала повторите — так слова не забываются" : "Новые слова для повторения появятся завтра"}</small></div><span class="arrow">›</span></div>` : ""}
-    ${TALK.on() ? `<button class="duo" id="tTalk"><span class="d-you">${ART.bust("guest", { look: -1 })}${{ vi: "Xin chào", en: "Hello", zh: "你好" }[TALK.lang()]}</span><span class="d-me">${ART.bust(ME, { look: 1, talk: true })}<i>${VOICE.wave}</i>Здравствуйте</span><small>Переводчик ${ICON("next")}</small></button>` : ""}
+    ${TALK.on() ? `<button class="duo" id="tTalk">${ART.land({ w: 360, h: 260, top: 74, ground: 196 })}<b>${{ vi: "Xin chào", en: "Hello", zh: "你好" }[TALK.lang()]}</b><b>Здравствуйте</b><i>${ICON("mic")}</i></button>` : ""}
+    ${TALK.on() && (ph = TALK.phrases()).n ? `<button class="pics ph-home" id="phOpen"><b>Урок из ваших фраз<small>«${esc(ph.ex)}»${ph.n > 1 ? " и ещё " + (ph.n - 1) : ""}</small></b>${ICON("next")}</button>` : ""}
+    ${TALK.on() ? `<button class="pics rl-home" id="rlOpen"><b>Поговорить с ИИ<small>Рынок, кафе, аптека: говорите сами, без переводчика</small></b>${ICON("next")}</button>` : ""}
     <button class="pics" id="plOpen"><span>🐘🍉🚀</span><b>Слова с картинками</b>${ICON("next")}</button>
     ${allUnits ? sect("Основной курс", CORE) + sect("Моя жизнь", UNITS.filter(u => u.life && visible(u))) + sect("Финал", UNITS.filter(u => u.final))
       : sect("Сейчас учим", nowUnits())}
     <button class="btn" id="allU">${allUnits ? "Свернуть список" : "Все темы курса"}</button>`;
   const tt = $("#tTalk"); if (tt) tt.onclick = () => go("talk");
+  const pp = $("#phOpen"); if (pp) pp.onclick = () => TALK.openPhr();
+  const rl = $("#rlOpen"); if (rl) rl.onclick = () => TALK.openRole();
   $("#allU").onclick = () => { allUnits = !allUnits; homeView(); };
   $("#plOpen").onclick = () => go("play");
   const io = $("#introOk"); if (io) io.onclick = () => { S.seenIntro = true; save(); render(); };
@@ -847,8 +907,8 @@ function meView() {
   const syncTxt = !API ? "Таблица ещё не подключена — прогресс только на этом устройстве"
     : SYNC.ok && SYNC.at ? "Сохранено в таблице · " + new Date(SYNC.at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
     : SYNC.ok ? "Соединяюсь с таблицей…" : "Нет связи с таблицей — прогресс сохранится, когда появится интернет";
-  $("#app").innerHTML = `<div class="me-top"><div class="me-wave">${VOICE.wave}</div>${ART.bust(ME)}<h1>${PEOPLE[ME].name}</h1><p>${syncTxt}</p></div>
-    <div class="card">
+  $("#app").innerHTML = `<div class="me-top"><i></i>${ART.bust(ME)}${ART.land({ w: 390, h: 150, top: 20, ground: 96 })}</div><div class="me-n"><h1>${PEOPLE[ME].name}</h1><p>${syncTxt}</p></div>
+    <div class="nums">
     <div class="stats3"><div><b>${S.xp}</b>опыта</div><div><b>${streakNow()}</b>дней подряд</div><div><b>${passed}</b>тем сдано</div></div>
     <div class="stats3"><div><b>${learnedCount("w")}</b>слов выучено</div><div><b>${learnedCount("p")}</b>фраз</div><div><b>${LESSONS.filter(l => isDone(l.id)).length}</b>уроков</div></div></div>
     <button class="btn primary" id="bInst" data-install hidden>Установить на телефон</button>
@@ -999,7 +1059,7 @@ function showLogin(note) {
 function drawLogin() {
   const box = $("#login");
   if (LG.step === "who") {
-    box.innerHTML = `<div class="lg-wrap"><div class="lg-bars">${VOICE.bars([2,2,2,2,2,2,2,2,2,1,0,0,0,0,0,0,0,0,0,0])}</div><h1>Английский с нуля до A1</h1><p class="muted">Кто сейчас занимается?</p>
+    box.innerHTML = `<div class="lg-land">${ART.land({ w: 390, h: 420, top: 96, ground: 330 })}</div><div class="lg-wrap"><h1>Английский с нуля до A1</h1><p class="muted">Кто сейчас занимается?</p>
       ${LG.note ? `<div class="lg-note">${esc(LG.note)}</div>` : ""}
       <div class="who">${Object.keys(PEOPLE).map(k => `<button class="who-b" data-who="${k}"><span>${ART.face(k)}</span>${PEOPLE[k].name}</button>`).join("")}</div>
       ${!API ? `<p class="muted small center">Таблица не подключена — вход работает только на этом устройстве.</p>` : ""}</div>`;
@@ -1065,7 +1125,7 @@ function enter(who, token, remote, board) {
   setBoard(board);
   adopt(remote);
   $("#login").hidden = true; $("#login").innerHTML = ""; document.body.classList.remove("in-login");
-  S.tab = "home"; render(); window.scrollTo(0, 0);
+  S.tab = "home"; render(); warm(); window.scrollTo(0, 0);
   if (API) { SYNC = { at: Date.now(), ok: true }; if (!remote || (S.updatedAt || 0) > (remote.updatedAt || 0)) push(); }
 }
 function logout(note) {
@@ -1088,8 +1148,8 @@ document.addEventListener("click", e => {
   const s = e.target.closest("[data-say]"); if (s) { say(s.dataset.say); }
   const sl = e.target.closest("[data-slow]"); if (sl) { say(sl.dataset.slow, true); }
 });
-$("#tabs").onclick = e => { const b = e.target.closest("button"); if (b) go(b.dataset.tab); };
-$("#app").addEventListener("click", e => { if (e.target.closest("#tbMe")) go("me"); });
+$("#tabs").onclick = e => { const b = e.target.closest("button"); if (b) glide(b.dataset.tab); };
+$("#app").addEventListener("click", e => { if (e.target.closest("#tbMe")) glide("me"); });
 $("#go").onclick = goClick;
 $("#pClose").onclick = () => { if (!P || P.finished || P.i < 2 || confirm("Выйти из урока? Прогресс этого урока не сохранится.")) closePlayer(); };
 $("#pAlt").onclick = () => closePlayer();
@@ -1114,7 +1174,7 @@ document.addEventListener("keydown", e => {
   if (!SESSION || !PEOPLE[SESSION.name]) { SESSION = null; return showLogin(); }
   ME = SESSION.name; S = load();
   try { BOARD = JSON.parse(lsGet("a1_board") || "null"); } catch (e) {}
-  render();
+  render(); warm();
   pull();
   // вернулись в приложение — подтягиваем свежие данные соперника и сохраняем своё
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && SESSION && !P) pull(); });
