@@ -5,7 +5,7 @@
    иначе он переводил бы сам себя. */
 const LIVE = (() => {
   const URL_ = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
-  const MODEL = "models/gemini-4-live-translate", VOICE = "Kore";
+  const MODEL = "models/gemini-4-live-translate";
   const QUIET = 550, HOLD = 20000, IDLE = 5 * 60000, RETRIES = 3;
   const WORKLET = `registerProcessor("mic", class extends AudioWorkletProcessor {
     constructor() { super(); this.b = new Int16Array(1600); this.n = 0; }
@@ -41,7 +41,9 @@ const LIVE = (() => {
   const SILENCE = b64(new Int16Array(1600));
   let cur = null;
 
-  /* o: { key, sides: [{ id, code, hint }], onState(name, text), onIn(id, text), onOut(id, text) } */
+  /* voice: имя готового голоса; без него Gemini подражает голосу говорящего.
+     o: { key, voice, sides: [{ id, code, hint }], onState(name, text), onIn(id, text), onOut(id, text) } */
+  // echoCancellation выключен намеренно: с ним Android играет звук как в телефонном звонке, глухо. Эха нет — пока звучит перевод, микрофон закрыт
   async function start(o) {
     stop();
     const me = cur = { o, chans: [], queue: [], busy: false, freeAt: 0, floor: 0.01, voiceAt: 0, heldAt: 0, lastUse: Date.now(), state: "" };
@@ -50,7 +52,7 @@ const LIVE = (() => {
       // контексты создаём сразу, пока действует нажатие пользователя
       me.out = new AudioContext({ sampleRate: 24000, latencyHint: "playback" }); me.inp = new AudioContext({ sampleRate: 16000 });
       me.out.resume(); me.inp.resume();
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
       if (cur !== me) { stream.getTracks().forEach(t => t.stop()); return; }
       me.stream = stream;
       const load = (ctx, code) => { const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" })); return ctx.audioWorklet.addModule(url).then(() => URL.revokeObjectURL(url)); };
@@ -78,7 +80,7 @@ const LIVE = (() => {
     c.ready = false;
     ws.onopen = () => ws.send(JSON.stringify({ setup: {
       model: MODEL, systemInstruction: { parts: [{ text: c.s.hint }] }, inputAudioTranscription: {}, outputAudioTranscription: {},
-      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } } },
+      generationConfig: { responseModalities: ["AUDIO"], ...(me.o.voice ? { speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: me.o.voice } } } } : {}),
         translationConfig: { targetLanguageCode: c.s.code, echoTargetLanguage: false } } } }));
     let chain = Promise.resolve();
     ws.onmessage = e => {

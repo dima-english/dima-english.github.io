@@ -37,7 +37,7 @@ const TALK = (() => {
 "words" — до 4 полезных слов из ${L.from} текста в словарной форме, без имён и чисел: [{"w": "слово", "ru": "перевод"${L.roman ? `, "roman": "${L.roman}"` : ""}}]`;
 
   /* ---------- данные ---------- */
-  let opt = { lang: "vi", live: true, auto: true, voices: {}, rate: 0.95 };
+  let opt = { lang: "vi", hv: "Sulafat", live: true, auto: true, voices: {}, rate: 0.95 };
   const logs = {};
   let loaded = false, root = null, page = "talk";
   const L = () => LANGS[opt.lang];
@@ -169,7 +169,7 @@ const TALK = (() => {
     const place = "Бытовой разговор русского мужчины с собеседником: рынок, кафе, такси, жильё, аптека, соседи. Говори вежливо и коротко, разговорно. Числа и цены передавай точно. ";
     // id стороны — кто говорит: "ru" переводим на язык собеседника, и наоборот
     LIVE.start({
-      key: key(),
+      key: key(), voice: opt.hv === "clone" ? "" : opt.hv,
       sides: [{ id: "ru", code: X.code, hint: place + X.style }, { id: lang, code: "ru", hint: place + "Переводи на живой русский язык." }],
       onState: (st, text) => { if (st === "off") { liveClose(me); if (lv === me) lv = null; if (text) toast(text); if (/лимит|прервался|не запустился/.test(text)) { manual = true; if (page === "talk" && root.isConnected) draw(); return; } } bar(st); },
       onLevel: level,
@@ -369,6 +369,7 @@ const TALK = (() => {
   function stage() {
     const st = root && $(".st", root); if (!st) return;
     const it = cur, me = $(".st-me .t", st), you = $(".st-you .t", st), mine = it && it.from === "ru";
+    st.classList.toggle("idle", !it);
     st.dataset.to = !it || !it.tr ? "" : mine ? "you" : "me";
     const say = (p, t, tr) => { put(p, t); p.className = "t " + (tr ? "tr " : "") + (t.length > 170 ? "s" : t.length > 80 ? "m" : ""); };
     const dots = it && it.state === "wait" ? "…" : "";
@@ -486,12 +487,47 @@ const TALK = (() => {
       } catch (x) { toast(x === 0 ? "Ключ не подошёл, проверьте, что скопирован целиком" : "Нет связи, попробуйте ещё раз"); b.disabled = false; }
     };
   }
+  const HV = [["Sulafat", "Тёплый"], ["Achernar", "Мягкий"], ["Vindemiatrix", "Нежный"], ["Aoede", "Лёгкий"], ["Achird", "Открытый"], ["Algieba", "Бархатный"], ["clone", "Как у говорящего", "Подражает тому, кто сейчас говорит"]];
+  const samples = {};
+  let sample = null, sampleN = 0;
+  // образец голоса делает отдельная бесплатная модель озвучки
+  async function hear(v, b) {
+    const id = opt.lang + v, n = ++sampleN;
+    if (sample) sample.pause();
+    b.classList.add("wait");
+    try {
+      if (!samples[id]) {
+        const r = await fetch(BASE.replace(/models\/$/, "interactions"), { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key() },
+          body: JSON.stringify({ model: "gemini-3.8-flash-lite-tts", input: [{ type: "user_input", content: [{ type: "text", text: L().hello }] }], response_format: { type: "audio" }, generation_config: { speech_config: [{ voice: v }] } }) });
+        if (!r.ok) throw r.status;
+        const a = (await r.json()).steps.flatMap(x => x.type === "model_output" ? x.content : []).filter(x => x.type === "audio").pop().data;
+        samples[id] = a.startsWith("UklG") ? "data:audio/wav;base64," + a : wav(a);
+      }
+      if (n !== sampleN || page !== "set") return;
+      sample = new Audio(samples[id]); await sample.play();
+    } catch (e) { if (n === sampleN) toast(e === 429 ? "Лимит образцов исчерпан, послушайте голос прямо в переводе" : "Образец не загрузился, послушайте голос прямо в переводе"); }
+    finally { b.classList.remove("wait"); }
+  }
+  // «сырой» звук 24 кГц → WAV
+  function wav(b64) {
+    const raw = atob(b64), n = raw.length, u = new Uint8Array(44 + n), d = new DataView(u.buffer), str = (o, t) => [...t].forEach((c, i) => { u[o + i] = c.charCodeAt(0); });
+    str(0, "RIFF"); d.setUint32(4, 36 + n, true); str(8, "WAVEfmt "); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+    d.setUint32(24, 24000, true); d.setUint32(28, 48000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); str(36, "data"); d.setUint32(40, n, true);
+    for (let i = 0; i < n; i++) u[44 + i] = raw.charCodeAt(i);
+    return URL.createObjectURL(new Blob([u], { type: "audio/wav" }));
+  }
   function setPage(box) {
     const vs = voices(opt.lang);
-    box.innerHTML = `<div class="card set"><label class="tg"><span>Слушать без кнопок</span><input type="checkbox" id="tkHands" ${opt.manual ? "" : "checked"}><i></i></label><label class="tg"><span>Произносить перевод в режиме с кнопками</span><input type="checkbox" id="tkAuto" ${opt.auto ? "checked" : ""}><i></i></label>
-      <label>Скорость голоса <input type="range" id="tkRate" min="0.6" max="1.2" step="0.05" value="${opt.rate}"></label>
+    box.innerHTML = `<h3 class="sec">Голос переводчика</h3><div class="hv">${HV.map(([v, t, d]) => `<button data-v="${v}" class="${v === opt.hv ? "on" : ""}"><b>${t}</b>${d ? `<small>${d}</small>` : ""}${v === "clone" ? "" : ICON("sound")}</button>`).join("")}</div>
+      <h3 class="sec">Режим</h3><div class="card set"><label class="tg"><span>Слушать без кнопок</span><input type="checkbox" id="tkHands" ${opt.manual ? "" : "checked"}><i></i></label><label class="tg"><span>Произносить перевод в режиме с кнопками</span><input type="checkbox" id="tkAuto" ${opt.auto ? "checked" : ""}><i></i></label>
+      <p class="muted">Ниже — голос телефона. Он звучит в режиме с кнопками и при повторе фраз.</p><label>Скорость <input type="range" id="tkRate" min="0.6" max="1.2" step="0.05" value="${opt.rate}"></label>
       ${vs.length ? `<label>${L().name} голос<select id="tkVoice">${vs.map(v => `<option ${v.name === opt.voices[opt.lang] ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</select></label>` : `<p class="muted">${L().name} голос в телефоне не найден. Установите его в настройках Android: «Синтез речи» → Google → «Установка голосовых данных».</p>`}
-      <button class="btn" id="tkTest">Проверить голос</button><button class="btn danger" id="tkClear">Очистить разговор</button></div>${key() ? `<details class="card"><summary>Заменить ключ Gemini</summary>${keyCard()}</details>` : keyCard()}`;
+      <button class="btn" id="tkTest">Проверить голос телефона</button><button class="btn danger" id="tkClear">Очистить разговор</button></div>${key() ? `<details class="card"><summary>Заменить ключ Gemini</summary>${keyCard()}</details>` : keyCard()}`;
+    $$(".hv button", box).forEach(b => b.onclick = () => {
+      opt.hv = b.dataset.v; saveOpt();
+      $$(".hv button", box).forEach(x => x.classList.toggle("on", x === b));
+      if (opt.hv !== "clone" && key()) hear(opt.hv, b);
+    });
     $("#tkHands", box).onchange = e => { opt.manual = !e.target.checked; manual = false; saveOpt(); };
     $("#tkAuto", box).onchange = e => { opt.auto = e.target.checked; saveOpt(); };
     $("#tkRate", box).onchange = e => { opt.rate = +e.target.value; saveOpt(); };
@@ -507,9 +543,9 @@ const TALK = (() => {
       <div class="st-top"><button class="tk-pair" id="tkPair" aria-label="Выбрать язык">${L().name} ${ICON("down")}</button>
         ${[["log", "list", "Прошлые фразы"], ["words", "book", "Мои слова"], ["set", "gear", "Настройки"]].map(([p, i, t]) => `<button class="tk-ib" data-to="${p}" aria-label="${t}">${ICON(i)}</button>`).join("")}</div>
       <div class="st-move">
-        <div class="st-you"><div><p class="t"></p><p class="rom"></p></div></div>
-        <div class="st-red"></div><div class="st-wave" id="tkAmp">${VOICE.wave}</div>
-        <div class="st-me"><p class="t"></p><p class="note"></p><button class="btn" id="tkAgain" hidden>Повторить</button></div>
+        <div class="st-you"><div><div class="st-who">${ART.face("guest")}Собеседник</div><p class="t"></p><p class="rom"></p></div></div>
+        <div class="st-cast">${ART.bust(ME, { look: 1 })}${ART.bust("guest", { look: -1 })}</div><div class="st-red"><i>${VOICE.wave}</i><i>${VOICE.wave}</i></div><div class="st-wave" id="tkAmp">${VOICE.wave}</div>
+        <div class="st-me"><div class="st-who">${ART.face(ME)}${PEOPLE[ME].name}</div><p class="t"></p><p class="note"></p><button class="btn" id="tkAgain" hidden>Повторить</button></div>
         ${hands ? `<button id="tkOrb" class="tk-orb"></button>` : ""}
       </div>
       <div class="st-bot"><form id="tkForm" hidden><input id="tkText" autocomplete="off" enterkeyhint="send" placeholder="Напишите фразу"><button aria-label="Перевести">${ICON("send")}</button></form>
@@ -572,6 +608,7 @@ const TALK = (() => {
   function stop() {
     if (REC_ON) { REC_ON.drop = true; REC_ON.rec.abort(); }
     if (LIVE.active()) liveOff();
+    sampleN++; if (sample) { sample.pause(); sample = null; }
     clearTimeout(spT); if (TTS) speechSynthesis.cancel();
   }
   return { on, view, stop, LANGS, speak: (...a) => { init(); speak(...a); }, lang: () => { init(); return opt.lang; }, hasVoice: l => voices(l).length > 0 };

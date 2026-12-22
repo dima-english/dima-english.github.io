@@ -60,7 +60,7 @@ const LESSON = Object.fromEntries(LESSONS.map(l => [l.id, l]));
 
 /* ========== users & state ========== */
 const API = (location.hostname === "localhost" && new URLSearchParams(location.search).get("api")) || document.documentElement.dataset.api || "";
-const PEOPLE = { dima: { name: "Дима", icon: "👨‍🔧" }, anya: { name: "Аня", icon: "👩‍🏫", f: true } };
+const PEOPLE = { dima: { name: "Дима" }, anya: { name: "Аня", f: true } };
 const OTHER = { dima: "anya", anya: "dima" };
 const OLD_KEY = "a1_course_v1";
 const SESSION_KEY = "a1_session";
@@ -472,14 +472,14 @@ function renderStep() {
         : st.mode === "ru2en" ? `<div class="kicker">Как сказать по-английски?</div><div class="q-ru">${esc(it.ru)}</div>`
         : `<div class="kicker">Что вы услышали?</div><div class="listen">${audioBtns(it.en)}</div>`;
       h = `${top}<div class="opts">${st.options.map((o, i) => `<button class="opt" data-opt="${i}"><span class="num">${i + 1}</span>${esc(o)}</button>`).join("")}</div>`;
-      if (st.mode === "ask") h += `<button class="link" id="stAgain">📖 Перечитать историю</button>`;
+      if (st.mode === "ask") h += `<button class="link" id="stAgain">Перечитать историю</button>`;
       if (S.auto && st.mode !== "ru2en") say(it.en);
       break;
     }
     case "type":
       h = `<div class="kicker">Напишите по-английски</div><div class="q-ru">${esc(it.ru)}</div>
         <input id="typeIn" class="type-in" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Введите ответ">
-        <button class="link" id="hintBtn">💡 Подсказка</button><div id="hintOut" class="hint-out"></div>`;
+        <button class="link" id="hintBtn">Подсказка</button><div id="hintOut" class="hint-out"></div>`;
       break;
     case "tiles":
       h = `<div class="kicker">${st.mode === "ru" ? "Соберите фразу по-английски" : "Соберите то, что услышали"}</div>
@@ -504,7 +504,7 @@ function renderStep() {
     }
     case "speak":
       h = `<div class="kicker">Скажите вслух</div><div class="q-en">${esc(it.en)}</div><div class="gap-ru">${esc(it.ru)}</div>${audioBtns(it.en)}
-        <button class="mic" id="mic">🎤</button><div class="mic-out" id="micOut">Нажмите на микрофон и произнесите фразу</div>`;
+        <button class="mic" id="mic">${ICON("mic")}</button><div class="mic-out" id="micOut">Нажмите на микрофон и произнесите фразу</div>`;
       setGo("Пропустить", true); break;
   }
   body.innerHTML = h;
@@ -594,7 +594,7 @@ function listenSpeak(st) {
       const target = norm(st.item.en).split(" ");
       let best = 0, heard = alts[0] || "";
       alts.forEach(a => { const w = norm(a).split(" "); const sc = target.filter(t => w.includes(t)).length / target.length; if (sc > best) { best = sc; heard = a; } });
-      if (best >= 0.7) { beep(true); out.innerHTML = `✅ Отлично! Услышал: «${esc(heard)}»`; out.className = "mic-out good"; setGo("Дальше", true); P.answered = true; P.spoke = (P.spoke || 0) + 1; }
+      if (best >= 0.7) { beep(true); out.innerHTML = `Отлично! Услышал: «${esc(heard)}»`; out.className = "mic-out good"; setGo("Дальше", true); P.answered = true; P.spoke = (P.spoke || 0) + 1; }
       else { out.innerHTML = `Услышал: «${esc(heard)}». Попробуйте ещё раз — медленнее и чётче.`; }
     };
     r.onerror = e => {
@@ -677,7 +677,7 @@ function finish() {
       passed = pct >= 80;
       if (passed && !again) countNew(l.id);
       if (passed) { xp += l.u.final ? 100 : 20; seed([...(l.u.final ? [] : l.u.words), ...(l.u.final ? [] : l.u.phrases)]); }
-      title = passed ? (l.u.final ? "🏆 Уровень A1 пройден!" : "Тест сдан!") : "Почти! Нужно 80 %";
+      title = passed ? (l.u.final ? "Уровень A1 пройден!" : "Тест сдан!") : "Почти! Нужно 80 %";
       sub = passed ? (l.u.final ? "Вы прошли весь курс. Это настоящий уровень A1 — можно объясняться в магазине, кафе, на работе и в дороге. Продолжайте повторять слова каждый день." : "Следующая тема открыта.")
         : "Повторите слова и правило этой темы и попробуйте снова — каждый раз вопросы новые.";
     } else {
@@ -698,13 +698,13 @@ function finish() {
   $("#pBody").innerHTML = `<div class="result">
     <div class="res-ring" style="--p:${pct}"><span>${pct}%</span></div>
     <h2>${title}</h2><p>${sub}</p>
-    <div class="res-stats"><div><b>+${xp}</b>опыта</div><div><b>${P.correct}/${P.total}</b>с первого раза</div><div><b>🔥 ${streakNow()}</b>дней подряд</div></div>
+    <div class="res-stats"><div><b>+${xp}</b>опыта</div><div><b>${P.correct}/${P.total}</b>с первого раза</div><div><b>${streakNow()}</b>дней подряд</div></div>
   </div>`;
   const g = $("#go");
   if (P.mode === "lesson" || P.mode === "test") {
     if (!passed) { g.textContent = "Попробовать снова"; g.disabled = false; const l = P.lesson; g.onclick = () => { g.onclick = goClick; startLesson(l); }; }
     else if (due >= REVIEW_FIRST) { g.textContent = "Повторить слова"; g.disabled = false; g.onclick = () => { g.onclick = goClick; startReview(false); }; }
-    else if (nl && limitHit()) { g.textContent = "На сегодня хватит 👍"; g.disabled = false; g.onclick = () => { g.onclick = goClick; closePlayer(); }; }
+    else if (nl && limitHit()) { g.textContent = "На сегодня хватит"; g.disabled = false; g.onclick = () => { g.onclick = goClick; closePlayer(); }; }
     else if (nl) { g.textContent = "Дальше: " + nl.title; g.disabled = false; g.onclick = () => { g.onclick = goClick; startLesson(nl); }; }
     else { g.textContent = "К курсу"; g.disabled = false; g.onclick = () => { g.onclick = goClick; closePlayer(); }; }
   } else { g.textContent = "Готово"; g.disabled = false; g.onclick = () => { g.onclick = goClick; closePlayer(); }; }
@@ -728,7 +728,7 @@ function go(tab) {
 
 function topBar() {
   const dx = dayXp(), pct = Math.min(100, Math.round(dx / S.goal * 100));
-  return `<div class="topbar"><button class="tb-me" id="tbMe" title="Профиль">${PEOPLE[ME].icon}</button><div class="tb-hi">${PEOPLE[ME].name}<small>${streakNow() ? plural(streakNow(), "день", "дня", "дней") + " подряд" : "Начнём сегодня"}</small></div>
+  return `<div class="topbar"><button class="tb-me" id="tbMe" title="Профиль">${ART.face(ME)}</button><div class="tb-hi">${PEOPLE[ME].name}<small>${streakNow() ? plural(streakNow(), "день", "дня", "дней") + " подряд" : "Начнём сегодня"}</small></div>
     <div class="tb-goal" title="Цель дня"><div class="goal-ring" style="--p:${pct}"></div><span>${dx} из ${S.goal}</span></div></div>`;
 }
 
@@ -745,9 +745,9 @@ function homeView() {
   const doneAll = myLessons.filter(l => isDone(l.id)).length;
   const floorU = UNITS.filter(visible), doneU = floorU.filter(u => unitDone(u) === u.lessons.length).length;
   const sect = (title, list) => `<h3 class="sec">${title}</h3>` + list.map(unitCard).join("");
-  $("#app").innerHTML = topBar() + `
-    ${!S.seenIntro ? `<div class="card tutor"><div class="tutor-h">👨‍🏫 Как пройти курс с нуля до A1</div>
-      <ol><li><b>15–20 минут каждый день</b> лучше, чем 3 часа раз в неделю. Держите огонёк 🔥.</li>
+  $("#app").innerHTML = `<div class="top-scene">${ART.scene(ME)}${topBar()}</div>` + `
+    ${!S.seenIntro ? `<div class="card tutor"><div class="tutor-h">Как пройти курс с нуля до A1</div>
+      <ol><li><b>15–20 минут каждый день</b> лучше, чем 3 часа раз в неделю. Держите огонёк.</li>
       <li><b>Говорите вслух всё</b>: каждое слово и фразу повторяйте за диктором.</li>
       <li>Сначала <b>«Повторение»</b>, потом новый урок. Повторение — это 70 % успеха.</li>
       <li>Ошибки — нормально: задание вернётся в конце урока, а слово — в повторении.</li>
@@ -762,7 +762,7 @@ function homeView() {
         : nl ? `<button class="btn ${revFirst ? "" : "primary "}big" id="cont">${doneAll ? "Продолжить" : "Начать"}</button>` : ""}
     </div>
     ${due && !revFirst ? `<div class="card rev-mini" id="revMini"><div><b>${due ? due + " на повторение" : "Повторение сделано ✓"}</b><small>${due ? "Сначала повторите — так слова не забываются" : "Новые слова для повторения появятся завтра"}</small></div><span class="arrow">›</span></div>` : ""}
-    ${TALK.on() ? `<button class="duo" id="tTalk"><span class="d-you">${{ vi: "Xin chào", en: "Hello", zh: "你好" }[TALK.lang()]}</span><span class="d-me"><i>${VOICE.wave}</i>Здравствуйте</span><small>Переводчик ${ICON("next")}</small></button>` : ""}
+    ${TALK.on() ? `<button class="duo" id="tTalk"><span class="d-you">${ART.bust("guest", { look: -1 })}${{ vi: "Xin chào", en: "Hello", zh: "你好" }[TALK.lang()]}</span><span class="d-me">${ART.bust(ME, { look: 1, talk: true })}<i>${VOICE.wave}</i>Здравствуйте</span><small>Переводчик ${ICON("next")}</small></button>` : ""}
     <button class="pics" id="plOpen"><span>🐘🍉🚀</span><b>Слова с картинками</b>${ICON("next")}</button>
     ${allUnits ? sect("Основной курс", CORE) + sect("Моя жизнь", UNITS.filter(u => u.life && visible(u))) + sect("Финал", UNITS.filter(u => u.final))
       : sect("Сейчас учим", nowUnits())}
@@ -784,7 +784,7 @@ function unitCard(u) {
   const firstOpen = unlocked(u.lessons[0]);
   const num = u.final ? "" : u.life ? "Бонус" : "Тема " + (u.n + 1);
   return `<div class="card unit ${d === total ? "complete" : ""} ${firstOpen ? "" : "locked"}" id="unit-${u.id}">
-    <div class="unit-h" data-u="${u.id}"><div class="u-ic">${u.icon}</div>
+    <div class="unit-h" data-u="${u.id}"><div class="u-ic">${ART.topic(u.icon)}</div>
       <div class="u-txt">${num ? `<div class="kicker">${num}</div>` : ""}<div class="u-t">${esc(u.title)}</div><div class="u-g">${esc(u.goal)}</div></div>
       <div class="u-p">${d === total ? "✓" : d + "/" + total}</div></div>
     ${open ? `<div class="les-list">${u.lessons.map(l => {
@@ -845,14 +845,13 @@ function dictView() {
 function meView() {
   const passed = UNITS.filter(u => visible(u) && isDone(u.lessons[u.lessons.length - 1].id)).length;
   const syncTxt = !API ? "Таблица ещё не подключена — прогресс только на этом устройстве"
-    : SYNC.ok && SYNC.at ? "☁️ Сохранено в таблице · " + new Date(SYNC.at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
-    : SYNC.ok ? "☁️ Соединяюсь с таблицей…" : "⚠️ Нет связи с таблицей — прогресс сохранится, когда появится интернет";
-  $("#app").innerHTML = topBar() + `<div class="card me-card"><div class="me-av">${PEOPLE[ME].icon}</div><div class="me-txt"><b>${PEOPLE[ME].name}</b><small>${syncTxt}</small></div>
-    <button class="btn me-out" id="bOut">Выйти</button></div>
+    : SYNC.ok && SYNC.at ? "Сохранено в таблице · " + new Date(SYNC.at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
+    : SYNC.ok ? "Соединяюсь с таблицей…" : "Нет связи с таблицей — прогресс сохранится, когда появится интернет";
+  $("#app").innerHTML = `<div class="me-top"><div class="me-wave">${VOICE.wave}</div>${ART.bust(ME)}<h1>${PEOPLE[ME].name}</h1><p>${syncTxt}</p></div>
     <div class="card">
     <div class="stats3"><div><b>${S.xp}</b>опыта</div><div><b>${streakNow()}</b>дней подряд</div><div><b>${passed}</b>тем сдано</div></div>
     <div class="stats3"><div><b>${learnedCount("w")}</b>слов выучено</div><div><b>${learnedCount("p")}</b>фраз</div><div><b>${LESSONS.filter(l => isDone(l.id)).length}</b>уроков</div></div></div>
-    <button class="btn primary" id="bInst" data-install hidden>📲 Установить на телефон</button>
+    <button class="btn primary" id="bInst" data-install hidden>Установить на телефон</button>
     <div class="card links"><button data-go="race">${ICON("cup")}<span>Соревнование</span>${ICON("next")}</button><button data-go="dict">${ICON("book")}<span>Словарь</span>${ICON("next")}</button></div>
     <h3 class="sec">Настройки</h3><div class="card set">
     <label>Цель дня<select id="sGoal">${[20, 50, 100, 150].map(v => `<option value="${v}" ${S.goal === v ? "selected" : ""}>${v} опыта ≈ ${Math.round(v / 3)} мин</option>`).join("")}</select></label>
@@ -864,9 +863,10 @@ function meView() {
     </div>
     <h3 class="sec">Прогресс</h3><div class="card set">
     <p class="muted">Прогресс автоматически сохраняется в общей Google-таблице: можно войти с любого телефона по своему PIN. Копия-файл — на всякий случай.</p>
-    <button class="btn" id="bExp">⬇ Сохранить копию прогресса</button>
-    <label class="btn file">⬆ Загрузить копию<input type="file" id="bImp" accept="application/json,.json" hidden></label>
+    <button class="btn" id="bExp">Сохранить копию прогресса</button>
+    <label class="btn file">Загрузить копию<input type="file" id="bImp" accept="application/json,.json" hidden></label>
     <button class="btn danger" id="bReset">Сбросить весь прогресс</button></div>
+    <button class="btn" id="bOut">Выйти из профиля</button>
     ${!TTS ? `<div class="card warn">Этот браузер не умеет озвучивать текст. Откройте сайт в Chrome или Safari.</div>` : ""}
     <p class="muted center small">Курс «С нуля до A1» · ${UNITS.length - 1} тем · ${ITEMS.size} слов и фраз</p>`;
   if (window.PWA) PWA.bind($("#app"));
@@ -912,9 +912,9 @@ function raceView() {
   // 1. Общая цель недели — вклад каждого складывается
   const teamXp = me.wkXp + op.wkXp, teamGoal = (me.goal + op.goal) * MEDAL_DAYS;
   const teamDone = teamXp >= teamGoal;
-  const teamMsg = teamDone ? "🎉 Общая цель недели выполнена! Вы отличная команда."
+  const teamMsg = teamDone ? "Общая цель недели выполнена! Вы отличная команда."
     : teamXp >= teamGoal * 0.6 ? "Цель уже близко — ещё немного вместе!"
-    : teamXp > 0 ? "Каждый урок двигает команду вперёд 💪" : "Новая неделя — начнём вместе! 🚀";
+    : teamXp > 0 ? "Каждый урок двигает команду вперёд" : "Новая неделя — начнём вместе!";
   const seg = k => `<i class="seg-${k}" style="width:${Math.min(100, ppl[k].wkXp / teamGoal * 100)}%"></i>`;
 
   // 2. Дни с выполненной целью: медаль получает каждый, кто занимался 5 дней из 7
@@ -929,11 +929,11 @@ function raceView() {
   const medalTxt = k => {
     const p = ppl[k], m = met(p);
     if (!p.days) return "";
-    if (m >= MEDAL_DAYS) return "🏅 Медаль недели получена!";
+    if (m >= MEDAL_DAYS) return "Медаль недели получена!";
     const left = MEDAL_DAYS - m, daysLeft = 7 - dayIdx - (p.days[dayIdx] >= p.goal ? 1 : 0);
     return left > daysLeft ? `${m} ${plural(m, "день", "дня", "дней")} с целью — хорошая неделя!` : `До медали: ${left} ${plural(left, "день", "дня", "дней")}`;
   };
-  const person = k => `<div class="pday ${k === ME ? "mine" : ""}"><div class="pday-h"><span>${PEOPLE[k].icon} ${esc(ppl[k].name)}</span><small>цель дня: ${ppl[k].goal}</small></div>${dots(k)}<div class="pday-m">${medalTxt(k)}</div></div>`;
+  const person = k => `<div class="pday ${k === ME ? "mine" : ""}"><div class="pday-h"><span>${ART.face(k)} ${esc(ppl[k].name)}</span><small>цель дня: ${ppl[k].goal}</small></div>${dots(k)}<div class="pday-m">${medalTxt(k)}</div></div>`;
 
   // медали за все недели
   const medals = { dima: 0, anya: 0 };
@@ -943,20 +943,20 @@ function raceView() {
   // 3. Мой рост — сравниваю себя с собой, а не с другим
   const pw = b.weeks.find(w => w.wk === weekId(Date.now() - 7 * DAY));
   const prev = pw ? pw[ME] || 0 : 0;
-  const growth = !prev ? (me.wkXp ? `На этой неделе уже ${me.wkXp} опыта — так держать!` : "Начни неделю с одного короткого урока 🌱")
-    : me.wkXp >= prev ? `Уже больше, чем за всю прошлую неделю (${prev}) 🚀`
+  const growth = !prev ? (me.wkXp ? `На этой неделе уже ${me.wkXp} опыта — так держать!` : "Начни неделю с одного короткого урока")
+    : me.wkXp >= prev ? `Уже больше, чем за всю прошлую неделю (${prev})`
     : `На прошлой неделе было ${prev} опыта. Ещё ${prev - me.wkXp} — и рекорд повторён`;
 
   // 4. Новости партнёра — только хорошее
   const opToday = op.updated && dayStr(op.updated) === today();
   const news = !op.updated ? `${op.name} ещё не начинал${end(other)} — позовите заниматься вместе!`
-    : op.days && op.days[dayIdx] >= op.goal ? `👏 ${op.name} сегодня выполнил${end(other)} цель дня`
-    : opToday ? `📖 ${op.name} сегодня занимал${end(other) ? "ась" : "ся"}`
+    : op.days && op.days[dayIdx] >= op.goal ? `${op.name} сегодня выполнил${end(other)} цель дня`
+    : opToday ? `${op.name} сегодня занимал${end(other) ? "ась" : "ся"}`
     : `${op.name} последний раз занимал${end(other) ? "ась" : "ся"} ${dayStr(op.updated) === dayStr(Date.now() - DAY) ? "вчера" : new Date(op.updated).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}`;
 
   const row = (label, key) => `<tr><td>${label}</td><td>${ppl[ME][key] || 0}</td><td>${ppl[other][key] || 0}</td></tr>`;
   const hist = b.weeks.filter(w => w.wk < wk).sort((x, y) => (x.wk < y.wk ? 1 : -1)).slice(0, 6);
-  const medalMark = d => (d >= MEDAL_DAYS ? "🏅" : "·");
+  const medalMark = d => (d >= MEDAL_DAYS ? "●" : "·");
   $("#app").innerHTML = topBar() + `
     <div class="card hero race">
       <div class="kicker">Общая цель недели · ${7 - dayIdx} ${plural(7 - dayIdx, "день", "дня", "дней")} до конца</div>
@@ -968,10 +968,10 @@ function raceView() {
     <h3 class="sec">Дни с выполненной целью</h3>
     <div class="card">${person(ME)}${person(other)}
       <p class="muted small">Медаль недели получает каждый, кто выполнил свою цель дня ${MEDAL_DAYS} дней из 7 — медаль могут получить оба. Цель дня у каждого своя, её можно поменять в Профиле.</p></div>
-    <div class="card trophies"><div><span>🏅</span><b>${medals.dima}</b><small>${PEOPLE.dima.name}</small></div><div class="vs">медали<br>недели</div><div><span>🏅</span><b>${medals.anya}</b><small>${PEOPLE.anya.name}</small></div></div>
+    <div class="card trophies"><div><span>${ICON("cup")}</span><b>${medals.dima}</b><small>${PEOPLE.dima.name}</small></div><div class="vs">медали<br>недели</div><div><span>${ICON("cup")}</span><b>${medals.anya}</b><small>${PEOPLE.anya.name}</small></div></div>
     <div class="card growth"><div class="kicker">Мой рост</div>${growth}</div>
     <h3 class="sec">Наши успехи</h3>
-    <div class="card"><table class="cmp"><tr><th></th><th>${PEOPLE[ME].icon} ${PEOPLE[ME].name}</th><th>${PEOPLE[other].icon} ${PEOPLE[other].name}</th></tr>
+    <div class="card"><table class="cmp"><tr><th></th><th>${ART.face(ME)} ${PEOPLE[ME].name}</th><th>${ART.face(other)} ${PEOPLE[other].name}</th></tr>
       ${row("Слов выучено", "words")}${row("Фраз выучено", "phrases")}${row("Тем сдано", "units")}${row("Огонёк сейчас", "streak")}${row("Рекорд огонька", "best")}${row("Опыт всего", "xp")}
     </table></div>
     ${hist.length ? `<h3 class="sec">Прошлые недели</h3><div class="card wlist">${hist.map(w => `<div class="wrow static"><span class="w-en">${weekLabel(w.wk)}</span><span class="w-ru">Вместе: ${(w.dima || 0) + (w.anya || 0)} опыта</span><span class="dots">${PEOPLE.dima.icon}${medalMark(w.dimaDays || 0)} ${PEOPLE.anya.icon}${medalMark(w.anyaDays || 0)}</span></div>`).join("")}</div>` : ""}`;
@@ -1001,14 +1001,14 @@ function drawLogin() {
   if (LG.step === "who") {
     box.innerHTML = `<div class="lg-wrap"><div class="lg-bars">${VOICE.bars([2,2,2,2,2,2,2,2,2,1,0,0,0,0,0,0,0,0,0,0])}</div><h1>Английский с нуля до A1</h1><p class="muted">Кто сейчас занимается?</p>
       ${LG.note ? `<div class="lg-note">${esc(LG.note)}</div>` : ""}
-      <div class="who">${Object.keys(PEOPLE).map(k => `<button class="who-b" data-who="${k}"><span>${PEOPLE[k].icon}</span>${PEOPLE[k].name}</button>`).join("")}</div>
+      <div class="who">${Object.keys(PEOPLE).map(k => `<button class="who-b" data-who="${k}"><span>${ART.face(k)}</span>${PEOPLE[k].name}</button>`).join("")}</div>
       ${!API ? `<p class="muted small center">Таблица не подключена — вход работает только на этом устройстве.</p>` : ""}</div>`;
     $$(".who-b", box).forEach(b => b.onclick = () => choose(b.dataset.who));
     return;
   }
   const titles = { pin: "Введите PIN", create: "Придумайте PIN", confirm: "Повторите PIN", wait: "Проверяю…" };
   box.innerHTML = `<div class="lg-wrap"><button class="p-x lg-back" id="lgBack">‹</button>
-    <div class="lg-av">${PEOPLE[LG.who].icon}</div><h2>${PEOPLE[LG.who].name}</h2>
+    <div class="lg-av">${ART.face(LG.who)}</div><h2>${PEOPLE[LG.who].name}</h2>
     <p class="lg-t">${titles[LG.step]}</p>
     ${LG.step === "create" ? `<p class="muted small center">4 цифры. Его будете знать только вы — запомните или запишите.</p>` : ""}
     <div class="pin-dots ${LG.shake ? "shake" : ""}">${[0, 1, 2, 3].map(i => `<i class="${i < LG.pin.length ? "on" : ""}"></i>`).join("")}</div>

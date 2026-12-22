@@ -37,7 +37,7 @@ const PLAY = (() => {
     scrollTo(0, 0);
   }
   const langSeg = () => `<div class="seg pl-lang">${Object.entries(TALK.LANGS).map(([k, l]) => `<button data-pl="${k}" class="${k === lang() ? "on" : ""}">${l.flag} ${l.name}</button>`).join("")}</div>`;
-  const noVoice = () => TALK.hasVoice(lang()) ? "" : `<p class="muted small">🔇 Голос для этого языка в телефоне не найден. Его можно установить в настройках Android: «Синтез речи».</p>`;
+  const noVoice = () => TALK.hasVoice(lang()) ? "" : `<p class="muted small">Голос для этого языка в телефоне не найден. Его можно установить в настройках Android: «Синтез речи».</p>`;
   const bindLang = again => $$("[data-pl]").forEach(b => b.onclick = () => { st().lang = b.dataset.pl; save(); again(); });
 
   function groups() {
@@ -60,7 +60,7 @@ const PLAY = (() => {
   function cards() {
     const little = pack.id === "k1";
     frame(`<h2 class="p-h">${theme.title}</h2><div class="pl-cards">${theme.words.map((x, i) => `<button class="pl-c" data-c="${i}"><span>${x.pic}</span><b>${esc(word(x))}</b>${rom(x) ? `<i>${esc(rom(x))}</i>` : ""}${little ? "" : `<small>${esc(x.ru)}</small>`}</button>`).join("")}</div>
-      <div class="pl-foot"><button class="btn primary big" id="plGo">${pack.pics ? "👂 Послушай и найди" : "🧠 Вспомнить вслух"}</button></div>`, { t: "Темы", go: themes });
+      <div class="pl-foot"><button class="btn primary big" id="plGo">${pack.pics ? "Послушай и найди" : "Вспомнить вслух"}</button></div>`, { t: "Темы", go: themes });
     $$("[data-c]").forEach(b => b.onclick = () => { speak(theme.words[+b.dataset.c]); b.classList.remove("hop"); void b.offsetWidth; b.classList.add("hop"); });
     $("#plGo").onclick = () => pack.pics ? find(deck(pack, theme), 0) : recall(deck(pack, theme), 0, 0);
   }
