@@ -714,10 +714,13 @@ function finish() {
 
 /* ========== screens ========== */
 function render() {
+  if (S.tab === "talk" && !TALK.on()) S.tab = "home";
+  $("#tabTalk").hidden = !TALK.on();
   $$("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === S.tab));
-  ({ home: homeView, review: reviewView, race: raceView, dict: dictView, me: meView }[S.tab] || homeView)();
+  ({ home: homeView, review: reviewView, race: raceView, dict: dictView, me: meView, talk: TALK.view, play: PLAY.view }[S.tab] || homeView)();
 }
 function go(tab) {
+  if (S.tab === "talk" || S.tab === "play") TALK.stop();
   S.tab = tab; save(); render(); window.scrollTo(0, 0);
   if (tab === "race") push();
 }
@@ -752,7 +755,9 @@ function homeView() {
         : nl ? `<button class="btn ${revFirst ? "" : "primary "}big" id="cont">${doneAll ? "Продолжить" : "Начать"} · ${esc(nl.u.title)} — ${esc(nl.title)}</button>` : `<div class="hero-done">Все уроки пройдены 🎉</div>`}
     </div>
     ${seenCount("w") ? `<div class="card rev-mini" id="revMini"><div><b>${due ? due + " на повторение" : "Повторение сделано ✓"}</b><small>${due ? "Сначала повторите — так слова не забываются" : "Новые слова для повторения появятся завтра"}</small></div><span class="arrow">›</span></div>` : ""}
+    <button class="card pl-open" id="plOpen"><span>🐘🍉</span><div><b>Слова с картинками</b><small>Малыши, школьники, подростки, медицина, бизнес</small></div></button>
     ${sect("Основной курс", CORE)}${sect("Моя жизнь — бонусные темы", UNITS.filter(u => u.life && visible(u)))}${sect("Финал", UNITS.filter(u => u.final))}`;
+  $("#plOpen").onclick = () => go("play");
   const io = $("#introOk"); if (io) io.onclick = () => { S.seenIntro = true; save(); render(); };
   const c = $("#cont"); if (c) c.onclick = () => openLesson(nl);
   const rf = $("#revFirst"); if (rf) rf.onclick = () => startReview(false);

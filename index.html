@@ -6,12 +6,13 @@
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
   <title>Английский с нуля до A1</title>
   <meta name="description" content="Личный курс английского с нуля до уровня A1: правила, слова, фразы, упражнения и интервальное повторение.">
-  <meta name="theme-color" content="#0C0E12">
+  <meta name="theme-color" content="#FBF6EC">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="English A1">
   <meta name="format-detection" content="telephone=no">
+  <link rel="preconnect" href="https://generativelanguage.googleapis.com" crossorigin>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-180.png">
@@ -22,6 +23,7 @@
 
   <nav id="tabs" class="tabs">
     <button data-tab="home"><span>🗺</span>Курс</button>
+    <button data-tab="talk" id="tabTalk" hidden><span>💬</span>Перевод</button>
     <button data-tab="review"><span>🔁</span>Повторение</button>
     <button data-tab="race"><span>🏆</span>Соревнование</button>
     <button data-tab="dict"><span>📚</span>Словарь</button>
@@ -54,6 +56,9 @@
   <script src="course.js"></script>
   <script src="stories.js"></script>
   <script src="pwa.js"></script>
+  <script src="packs.js"></script>
+  <script src="talk.js"></script>
+  <script src="play.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
