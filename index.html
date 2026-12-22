@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
   <title>Английский с нуля до A1</title>
   <meta name="description" content="Личный курс английского с нуля до уровня A1: правила, слова, фразы, упражнения и интервальное повторение.">
-  <meta name="theme-color" content="#FBF6EC">
+  <meta name="theme-color" content="#FFFFFF">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -16,18 +16,18 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-180.png">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@400..800&display=swap" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main id="app" class="wrap"></main>
 
   <nav id="tabs" class="tabs">
-    <button data-tab="home"><span>🗺</span>Курс</button>
-    <button data-tab="talk" id="tabTalk" hidden><span>💬</span>Перевод</button>
-    <button data-tab="review"><span>🔁</span>Повторение</button>
-    <button data-tab="race"><span>🏆</span>Соревнование</button>
-    <button data-tab="dict"><span>📚</span>Словарь</button>
-    <button data-tab="me"><span>👤</span>Профиль</button>
+    <button data-tab="home"><span data-icon="home"></span>Учёба</button>
+    <button data-tab="talk" id="tabTalk" hidden><span data-icon="talk"></span>Перевод</button>
+    <button data-tab="review"><span data-icon="repeat"></span>Повторение</button>
+    <button data-tab="me"><span data-icon="user"></span>Профиль</button>
   </nav>
 
   <section id="player" class="player" hidden>
@@ -53,10 +53,12 @@
   <div id="toast" class="toast"></div>
   <section id="login" class="login" hidden></section>
 
+  <script src="icons.js"></script>
   <script src="course.js"></script>
   <script src="stories.js"></script>
   <script src="pwa.js"></script>
   <script src="packs.js"></script>
+  <script src="live.js"></script>
   <script src="talk.js"></script>
   <script src="play.js"></script>
   <script src="app.js"></script>

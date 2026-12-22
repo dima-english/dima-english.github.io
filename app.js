@@ -429,11 +429,11 @@ function closePlayer() {
 }
 function setGo(text, enabled) { const g = $("#go"); g.textContent = text; g.disabled = !enabled; }
 function audioBtns(text) {
-  return `<div class="aud"><button class="round" data-say="${esc(text)}" aria-label="Слушать">🔊</button><button class="round sm" data-slow="${esc(text)}" aria-label="Медленно">🐢</button></div>`;
+  return `<div class="aud"><button class="round" data-say="${esc(text)}" aria-label="Слушать">${ICON("sound")}</button><button class="round sm" data-slow="${esc(text)}" aria-label="Медленно">${ICON("slow")}</button></div>`;
 }
 
 function storyHtml(s) {
-  return `<div class="story">${s.lines.map(l => `<div class="st-line"><button class="st-tx" data-line="${esc(l.en)}">${l.who ? `<i>${esc(l.who)}</i>` : ""}<b>${esc(l.en)}</b><small hidden>${esc(l.ru)}</small></button><button class="round sm st-slow" data-slow="${esc(l.en)}" aria-label="Медленно">🐢</button></div>`).join("")}</div>`;
+  return `<div class="story">${s.lines.map(l => `<div class="st-line"><button class="st-tx" data-line="${esc(l.en)}">${l.who ? `<i>${esc(l.who)}</i>` : ""}<b>${esc(l.en)}</b><small hidden>${esc(l.ru)}</small></button><button class="round sm st-slow" data-slow="${esc(l.en)}" aria-label="Медленно">${ICON("slow")}</button></div>`).join("")}</div>`;
 }
 function bindStory(root) {
   $$(".st-tx", root).forEach(b => b.onclick = () => { const t = $("small", b); t.hidden = !t.hidden; if (!t.hidden) say(b.dataset.line); });
@@ -452,7 +452,7 @@ function renderStep() {
     case "theory": {
       const b = st.block;
       h = `<div class="kicker">Правило</div><h2 class="p-h">${esc(b.h)}</h2><div class="theory">${b.t}</div>
-        <div class="exs">${(b.ex || []).map(e => `<button class="ex" data-say="${esc(e[0])}"><span class="ex-ic">🔊</span><span><b>${esc(e[0])}</b><small>${esc(e[1])}</small></span></button>`).join("")}</div>`;
+        <div class="exs">${(b.ex || []).map(e => `<button class="ex" data-say="${esc(e[0])}"><span class="ex-ic">${ICON("sound")}</span><span><b>${esc(e[0])}</b><small>${esc(e[1])}</small></span></button>`).join("")}</div>`;
       setGo("Понятно", true); break;
     }
     case "intro":
@@ -463,7 +463,7 @@ function renderStep() {
       setGo("Дальше", true); if (S.auto) say(it.en); break;
     case "story":
       h = `<div class="kicker">История</div><h2 class="p-h">${esc(st.story.title)}</h2>
-        <div class="st-bar"><button class="btn" data-all="0">▶ Слушать всё</button><button class="btn" data-all="1">🐢 Медленно</button></div>
+        <div class="st-bar"><button class="btn" data-all="0">▶ Слушать всё</button><button class="btn" data-all="1">${ICON("slow")} Медленно</button></div>
         <p class="hint">Сначала послушайте. Нажмите на строку, чтобы увидеть перевод</p>${storyHtml(st.story)}`;
       setGo("К вопросам", true); break;
     case "choice": {
@@ -645,7 +645,7 @@ function check() {
   const sh = $("#sheet");
   sh.className = "sheet show " + (ok ? "ok" : "bad");
   sh.innerHTML = `<div class="sh-t">${ok ? "✓ " + PRAISE[Math.random() * PRAISE.length | 0] : "✗ Правильный ответ:"}</div>
-    ${ok && st.type === "choice" && st.mode !== "ru2en" ? "" : `<button class="sh-a" data-say="${esc(sayText)}">🔊 ${esc(right)}</button>`}
+    ${ok && st.type === "choice" && st.mode !== "ru2en" ? "" : `<button class="sh-a" data-say="${esc(sayText)}">${ICON("sound")} ${esc(right)}</button>`}
     ${note ? `<div class="sh-n">${esc(note)}</div>` : ""}
     ${!ok && P.mode !== "test" ? `<div class="sh-n dim">Это задание вернётся в конце урока</div>` : ""}`;
   if (S.auto && sayText) say(sayText);
@@ -716,7 +716,8 @@ function finish() {
 function render() {
   if (S.tab === "talk" && !TALK.on()) S.tab = "home";
   $("#tabTalk").hidden = !TALK.on();
-  $$("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === S.tab));
+  $("meta[name=theme-color]").content = S.tab === "talk" ? "#E4F5EB" : "#FFFFFF";
+  $$("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === ({ race: "me", dict: "me", play: "home" }[S.tab] || S.tab)));
   ({ home: homeView, review: reviewView, race: raceView, dict: dictView, me: meView, talk: TALK.view, play: PLAY.view }[S.tab] || homeView)();
 }
 function go(tab) {
@@ -727,16 +728,22 @@ function go(tab) {
 
 function topBar() {
   const dx = dayXp(), pct = Math.min(100, Math.round(dx / S.goal * 100));
-  return `<div class="topbar"><button class="tb-me" id="tbMe" title="Профиль">${PEOPLE[ME].icon}</button><div class="tb-item" title="Дней подряд">🔥 <b>${streakNow()}</b></div>
-    <div class="tb-item" title="Опыт">⭐ <b>${S.xp}</b></div>
-    <div class="tb-goal" title="Цель дня"><div class="goal-ring" style="--p:${pct}"></div><span>${dx}/${S.goal}</span></div></div>`;
+  return `<div class="topbar"><button class="tb-me" id="tbMe" title="Профиль">${PEOPLE[ME].icon}</button><div class="tb-hi">${PEOPLE[ME].name}<small>${streakNow() ? plural(streakNow(), "день", "дня", "дней") + " подряд" : "Начнём сегодня"}</small></div>
+    <div class="tb-goal" title="Цель дня"><div class="goal-ring" style="--p:${pct}"></div><span>${dx} из ${S.goal}</span></div></div>`;
 }
 
+// на главном экране только текущая и следующая тема, остальное по кнопке
+let allUnits = false;
+function nowUnits() {
+  const list = [...CORE, ...UNITS.filter(u => u.life && visible(u)), ...UNITS.filter(u => u.final)], nl = nextLesson();
+  const i = nl ? list.indexOf(nl.u) : 0;
+  return list.slice(Math.max(0, i), Math.max(0, i) + 2);
+}
 function homeView() {
   const nl = nextLesson(), due = dueItems().length, rest = limitHit(), revFirst = due >= REVIEW_FIRST;
   const myLessons = LESSONS.filter(l => visible(l.u));
   const doneAll = myLessons.filter(l => isDone(l.id)).length;
-  const corePct = Math.round(CORE.flatMap(u => u.lessons).filter(l => isDone(l.id)).length / CORE.reduce((n, u) => n + u.lessons.length, 0) * 100);
+  const floorU = UNITS.filter(visible), doneU = floorU.filter(u => unitDone(u) === u.lessons.length).length;
   const sect = (title, list) => `<h3 class="sec">${title}</h3>` + list.map(unitCard).join("");
   $("#app").innerHTML = topBar() + `
     ${!S.seenIntro ? `<div class="card tutor"><div class="tutor-h">👨‍🏫 Как пройти курс с нуля до A1</div>
@@ -746,17 +753,22 @@ function homeView() {
       <li>Ошибки — нормально: задание вернётся в конце урока, а слово — в повторении.</li>
       <li>Тему закрывает тест на 80 %. Не сдали — повторите и попробуйте снова.</li></ol>
       <button class="btn" id="introOk">Понятно, начинаем</button></div>` : ""}
-    <div class="card hero">
-      <div class="hero-top"><div><div class="kicker">Уровень A1</div><div class="hero-pct">${corePct}%</div></div>
-      <div class="hero-meta">${doneAll} из ${myLessons.length} уроков<br>${learnedCount("w")} слов выучено</div></div>
-      <div class="track"><i style="transform:scaleX(${corePct / 100})"></i></div>
-      ${revFirst ? `<button class="btn primary big" id="revFirst">🔁 Сначала повторить · ${due}</button>` : ""}
-      ${nl && rest ? `<div class="hero-rest"><b>На сегодня нового хватит 👍</b><small>Пройдено новых уроков: ${newToday()}. Завтра продолжим: ${esc(nl.u.title)} — ${esc(nl.title)}</small><button class="link" id="cont">Всё равно продолжить</button></div>`
-        : nl ? `<button class="btn ${revFirst ? "" : "primary "}big" id="cont">${doneAll ? "Продолжить" : "Начать"} · ${esc(nl.u.title)} — ${esc(nl.title)}</button>` : `<div class="hero-done">Все уроки пройдены 🎉</div>`}
+    <div class="hero">
+      ${nl ? `<div class="kicker">${esc(nl.title)}</div><h1>${esc(nl.u.title)}</h1>` : `<h1>Курс пройден</h1>`}
+      ${VOICE.bars(floorU.map(u => unitDone(u) === u.lessons.length ? 2 : nl && nl.u === u ? 1 : 0))}
+      <p class="muted">Пройдено тем: ${doneU} из ${floorU.length}</p>
+      ${revFirst ? `<button class="btn primary big" id="revFirst">Сначала повторить · ${due}</button>` : ""}
+      ${nl && rest ? `<div class="hero-rest"><b>На сегодня нового хватит</b><small>Пройдено новых уроков: ${newToday()}. Завтра продолжим: ${esc(nl.u.title)} — ${esc(nl.title)}</small><button class="link" id="cont">Всё равно продолжить</button></div>`
+        : nl ? `<button class="btn ${revFirst ? "" : "primary "}big" id="cont">${doneAll ? "Продолжить" : "Начать"}</button>` : ""}
     </div>
-    ${seenCount("w") ? `<div class="card rev-mini" id="revMini"><div><b>${due ? due + " на повторение" : "Повторение сделано ✓"}</b><small>${due ? "Сначала повторите — так слова не забываются" : "Новые слова для повторения появятся завтра"}</small></div><span class="arrow">›</span></div>` : ""}
-    <button class="card pl-open" id="plOpen"><span>🐘🍉</span><div><b>Слова с картинками</b><small>Малыши, школьники, подростки, медицина, бизнес</small></div></button>
-    ${sect("Основной курс", CORE)}${sect("Моя жизнь — бонусные темы", UNITS.filter(u => u.life && visible(u)))}${sect("Финал", UNITS.filter(u => u.final))}`;
+    ${due && !revFirst ? `<div class="card rev-mini" id="revMini"><div><b>${due ? due + " на повторение" : "Повторение сделано ✓"}</b><small>${due ? "Сначала повторите — так слова не забываются" : "Новые слова для повторения появятся завтра"}</small></div><span class="arrow">›</span></div>` : ""}
+    ${TALK.on() ? `<button class="duo" id="tTalk"><span class="d-you">${{ vi: "Xin chào", en: "Hello", zh: "你好" }[TALK.lang()]}</span><span class="d-me"><i>${VOICE.wave}</i>Здравствуйте</span><small>Переводчик ${ICON("next")}</small></button>` : ""}
+    <button class="pics" id="plOpen"><span>🐘🍉🚀</span><b>Слова с картинками</b>${ICON("next")}</button>
+    ${allUnits ? sect("Основной курс", CORE) + sect("Моя жизнь", UNITS.filter(u => u.life && visible(u))) + sect("Финал", UNITS.filter(u => u.final))
+      : sect("Сейчас учим", nowUnits())}
+    <button class="btn" id="allU">${allUnits ? "Свернуть список" : "Все темы курса"}</button>`;
+  const tt = $("#tTalk"); if (tt) tt.onclick = () => go("talk");
+  $("#allU").onclick = () => { allUnits = !allUnits; homeView(); };
   $("#plOpen").onclick = () => go("play");
   const io = $("#introOk"); if (io) io.onclick = () => { S.seenIntro = true; save(); render(); };
   const c = $("#cont"); if (c) c.onclick = () => openLesson(nl);
@@ -772,19 +784,19 @@ function unitCard(u) {
   const firstOpen = unlocked(u.lessons[0]);
   const num = u.final ? "" : u.life ? "Бонус" : "Тема " + (u.n + 1);
   return `<div class="card unit ${d === total ? "complete" : ""} ${firstOpen ? "" : "locked"}" id="unit-${u.id}">
-    <div class="unit-h" data-u="${u.id}"><div class="u-ic">${firstOpen ? u.icon : "🔒"}</div>
+    <div class="unit-h" data-u="${u.id}"><div class="u-ic">${u.icon}</div>
       <div class="u-txt">${num ? `<div class="kicker">${num}</div>` : ""}<div class="u-t">${esc(u.title)}</div><div class="u-g">${esc(u.goal)}</div></div>
       <div class="u-p">${d === total ? "✓" : d + "/" + total}</div></div>
     ${open ? `<div class="les-list">${u.lessons.map(l => {
       const st = isDone(l.id) ? "done" : unlocked(l) ? "avail" : "lock";
-      return `<button class="les ${st}" data-l="${l.id}"><span class="les-ic">${st === "lock" ? "🔒" : st === "done" ? "✓" : l.icon}</span><span>${esc(l.title)}</span>${isDone(l.id) && S.done[l.id].best != null ? `<small>${S.done[l.id].best}%</small>` : ""}</button>`;
-    }).join("")}</div>${u.theory ? `<button class="link cheat" data-u="${u.id}">📘 Шпаргалка по теме</button>` : ""}` : ""}
+      return `<button class="les ${st}" data-l="${l.id}"><span class="les-ic">${st === "done" ? ICON("check") : st === "avail" ? ICON("next") : ""}</span><span>${esc(l.title)}</span>${isDone(l.id) && S.done[l.id].best != null ? `<small>${S.done[l.id].best}%</small>` : ""}</button>`;
+    }).join("")}</div>${u.theory ? `<button class="link cheat" data-u="${u.id}">Шпаргалка по теме</button>` : ""}` : ""}
   </div>`;
 }
 
 function cheatSheet(u) {
   modal(`<div class="kicker">${u.icon} Шпаргалка</div><h2 class="p-h">${esc(u.title)}</h2>` + u.theory.map(b => `<h3 class="m-h">${esc(b.h)}</h3><div class="theory">${b.t}</div>
-    <div class="exs">${(b.ex || []).map(e => `<button class="ex" data-say="${esc(e[0])}"><span class="ex-ic">🔊</span><span><b>${esc(e[0])}</b><small>${esc(e[1])}</small></span></button>`).join("")}</div>`).join("")
+    <div class="exs">${(b.ex || []).map(e => `<button class="ex" data-say="${esc(e[0])}"><span class="ex-ic">${ICON("sound")}</span><span><b>${esc(e[0])}</b><small>${esc(e[1])}</small></span></button>`).join("")}</div>`).join("")
     + `<h3 class="m-h">Слова темы</h3><div class="wlist">${u.words.map(wordRow).join("")}</div>`);
 }
 
@@ -841,12 +853,13 @@ function meView() {
     <div class="stats3"><div><b>${S.xp}</b>опыта</div><div><b>${streakNow()}</b>дней подряд</div><div><b>${passed}</b>тем сдано</div></div>
     <div class="stats3"><div><b>${learnedCount("w")}</b>слов выучено</div><div><b>${learnedCount("p")}</b>фраз</div><div><b>${LESSONS.filter(l => isDone(l.id)).length}</b>уроков</div></div></div>
     <button class="btn primary" id="bInst" data-install hidden>📲 Установить на телефон</button>
+    <div class="card links"><button data-go="race">${ICON("cup")}<span>Соревнование</span>${ICON("next")}</button><button data-go="dict">${ICON("book")}<span>Словарь</span>${ICON("next")}</button></div>
     <h3 class="sec">Настройки</h3><div class="card set">
     <label>Цель дня<select id="sGoal">${[20, 50, 100, 150].map(v => `<option value="${v}" ${S.goal === v ? "selected" : ""}>${v} опыта ≈ ${Math.round(v / 3)} мин</option>`).join("")}</select></label>
     <label>Новых уроков в день <span id="npdV">${S.newPerDay}</span><input type="range" id="sNpd" min="1" max="5" step="1" value="${S.newPerDay}"></label>
     <label>Скорость речи <span id="rateV">${S.rate.toFixed(2)}</span><input type="range" id="sRate" min="0.5" max="1.2" step="0.05" value="${S.rate}"></label>
     <label>Голос<select id="sVoice"><option value="">Автоматически</option>${VOICES.map(v => `<option ${S.voice === v.name ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</select></label>
-    <button class="btn" id="sTest">🔊 Проверить голос</button>
+    <button class="btn" id="sTest">${ICON("sound")} Проверить голос</button>
     ${toggle("auto", "Автоозвучка слов")}${toggle("sound", "Звуки ответов")}${SR ? toggle("speakEx", "Задания на произношение (микрофон)") : ""}${toggle("unlockAll", "Открыть все уроки (для тех, кто уже знает основы)")}
     </div>
     <h3 class="sec">Прогресс</h3><div class="card set">
@@ -857,6 +870,7 @@ function meView() {
     ${!TTS ? `<div class="card warn">Этот браузер не умеет озвучивать текст. Откройте сайт в Chrome или Safari.</div>` : ""}
     <p class="muted center small">Курс «С нуля до A1» · ${UNITS.length - 1} тем · ${ITEMS.size} слов и фраз</p>`;
   if (window.PWA) PWA.bind($("#app"));
+  $$("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
   $("#sGoal").onchange = e => { S.goal = +e.target.value; save(); };
   $("#sNpd").oninput = e => { S.newPerDay = +e.target.value; $("#npdV").textContent = S.newPerDay; save(); };
   $("#sRate").oninput = e => { S.rate = +e.target.value; $("#rateV").textContent = S.rate.toFixed(2); save(); };
@@ -985,7 +999,7 @@ function showLogin(note) {
 function drawLogin() {
   const box = $("#login");
   if (LG.step === "who") {
-    box.innerHTML = `<div class="lg-wrap"><div class="lg-logo">A1</div><h1>Английский с нуля до A1</h1><p class="muted">Кто сейчас занимается?</p>
+    box.innerHTML = `<div class="lg-wrap"><div class="lg-bars">${VOICE.bars([2,2,2,2,2,2,2,2,2,1,0,0,0,0,0,0,0,0,0,0])}</div><h1>Английский с нуля до A1</h1><p class="muted">Кто сейчас занимается?</p>
       ${LG.note ? `<div class="lg-note">${esc(LG.note)}</div>` : ""}
       <div class="who">${Object.keys(PEOPLE).map(k => `<button class="who-b" data-who="${k}"><span>${PEOPLE[k].icon}</span>${PEOPLE[k].name}</button>`).join("")}</div>
       ${!API ? `<p class="muted small center">Таблица не подключена — вход работает только на этом устройстве.</p>` : ""}</div>`;

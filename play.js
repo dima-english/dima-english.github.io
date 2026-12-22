@@ -69,7 +69,7 @@ const PLAY = (() => {
     const x = list[i], n = pack.id === "k1" ? Math.min(4, 2 + (i >> 1)) : 4;
     const opts = shuffle([x, ...pick(theme.words.filter(y => y !== x), n - 1)]);
     frame(`<div class="pl-dots">${list.map((_, j) => `<i class="${j < i ? "on" : ""}"></i>`).join("")}</div>
-      <div class="pl-ask"><button class="round pl-ear" id="plEar" aria-label="Послушать ещё раз">🔊</button>${pack.id === "k1" ? "" : `<b>${esc(word(x))}</b>${rom(x) ? `<i>${esc(rom(x))}</i>` : ""}`}</div>
+      <div class="pl-ask"><button class="round pl-ear" id="plEar" aria-label="Послушать ещё раз">${ICON("sound")}</button>${pack.id === "k1" ? "" : `<b>${esc(word(x))}</b>${rom(x) ? `<i>${esc(rom(x))}</i>` : ""}`}</div>
       <div class="pl-cards two">${opts.map((o, j) => `<button class="pl-c big" data-o="${j}" aria-label="${esc(o.ru)}"><span>${o.pic}</span></button>`).join("")}</div>`, { t: "Хватит", go: cards });
     const my = run; let clean = true, over = false;
     speak(x); $("#plEar").onclick = () => speak(x, true);
@@ -85,7 +85,7 @@ const PLAY = (() => {
     const x = list[i];
     frame(`<div class="pl-dots">${list.map((_, j) => `<i class="${j < i ? "on" : ""}"></i>`).join("")}</div>
       <div class="card center pl-r"><span>${x.pic}</span><h2>${esc(x.ru)}</h2><p class="muted" id="plHint">Скажите вслух: ${TALK.LANGS[lang()].name.toLowerCase()}</p>
-      <div id="plAns" hidden><b>${esc(word(x))}</b>${rom(x) ? `<i>${esc(rom(x))}</i>` : ""}<button class="round" id="plEar" aria-label="Слушать">🔊</button></div></div>
+      <div id="plAns" hidden><b>${esc(word(x))}</b>${rom(x) ? `<i>${esc(rom(x))}</i>` : ""}<button class="round" id="plEar" aria-label="Слушать">${ICON("sound")}</button></div></div>
       <button class="btn primary big" id="plShow">Проверить себя</button><div class="pl-two" id="plRate" hidden><button class="btn" data-r="0">Ещё раз</button><button class="btn primary" data-r="1">Помню</button></div>`, { t: "Хватит", go: cards });
     $("#plEar").onclick = () => speak(x, true);
     $("#plShow").onclick = () => { $("#plShow").hidden = $("#plHint").hidden = true; $("#plAns").hidden = $("#plRate").hidden = false; speak(x); };

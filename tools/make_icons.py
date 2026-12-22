@@ -1,36 +1,29 @@
-"""Рисует PNG-иконки PWA по мотиву icon.svg. Запуск: python tools/make_icons.py"""
+"""Рисует PNG-иконки PWA (как icon.svg: два поля, волна, точка). Запуск: python tools/make_icons.py"""
 from pathlib import Path
 from PIL import Image, ImageDraw
 
 OUT = Path(__file__).resolve().parent.parent / "icons"
-BG_FULL = (12, 14, 18)      # #0C0E12 — фон приложения (сплошная заливка)
-TILE = (20, 24, 33)         # #141821 — плитка из icon.svg
-ACCENT = (79, 142, 247)     # #4F8EF7
-SS = 4                      # суперсэмплинг для сглаживания
+SS = 4  # суперсэмплинг
 
-def glyph(d, size, scale):
-    """Рисунок «A» из icon.svg (viewBox 100) в центре квадрата size, масштаб scale от размера."""
-    k = size * scale / 100
-    o = size * (1 - scale) / 2
-    p = lambda x, y: (o + x * k, o + y * k)
-    w = 9 * k
-    for a, b in [((30, 65), (50, 25)), ((50, 25), (70, 65)), ((38, 52), (62, 52))]:
-        d.line([p(*a), p(*b)], fill=ACCENT, width=round(w))
-    for pt in [(30, 65), (50, 25), (70, 65), (38, 52), (62, 52)]:
-        x, y = p(*pt)
-        d.ellipse([x - w / 2, y - w / 2, x + w / 2, y + w / 2], fill=ACCENT)
 
-def make(name, size, mode, scale):
-    s = size * SS
-    if mode == "any":       # скруглённая плитка на прозрачном фоне
-        img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-        ImageDraw.Draw(img).rounded_rectangle([0, 0, s - 1, s - 1], radius=round(s * 0.28), fill=TILE)
-    else:                   # сплошной RGB без прозрачности
-        img = Image.new("RGB", (s, s), BG_FULL)
-    glyph(ImageDraw.Draw(img), s, scale)
-    img.resize((size, size), Image.LANCZOS).save(OUT / name, optimize=True)
+def draw(size, scale, corner):
+    n = size * SS
+    im = Image.new("RGB", (n, n), "#E4F5EB")
+    d = ImageDraw.Draw(im)
+    # та же кривая, что q25-26 50 0 t50 0 в icon.svg
+    y = lambda t: -52 * t * (1 - t)
+    top = [(n * (i / 200), n * .5 + n / 100 * scale * (y(i / 100) if i <= 100 else -y(i / 100 - 1))) for i in range(201)]
+    d.polygon(top + [(n, n), (0, n)], fill="#A8DEC8")
+    r = 17 * n / 100 * scale
+    d.ellipse([n / 2 - r, n / 2 - r, n / 2 + r, n / 2 + r], fill="#17252C")
+    if corner:
+        mask = Image.new("L", (n, n), 0)
+        ImageDraw.Draw(mask).rounded_rectangle([0, 0, n - 1, n - 1], corner * n, fill=255)
+        im.putalpha(mask)
+    return im.resize((size, size), Image.LANCZOS)
 
-make("icon-192.png", 192, "any", 1.0)
-make("icon-512.png", 512, "any", 1.0)
-make("maskable-512.png", 512, "full", 0.8)       # рисунок в центральных 80%
-make("apple-touch-180.png", 180, "full", 1.1)
+
+draw(192, 1, .24).save(OUT / "icon-192.png", optimize=True)
+draw(512, 1, .24).save(OUT / "icon-512.png", optimize=True)
+draw(512, .85, 0).save(OUT / "maskable-512.png", optimize=True)
+draw(180, .95, 0).save(OUT / "apple-touch-180.png", optimize=True)
