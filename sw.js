@@ -1,5 +1,5 @@
 // Офлайн-кэш курса. При изменении файлов курса увеличьте версию.
-const CACHE = "eng-a1-v22";
+const CACHE = "eng-a1-v23";
 const FILES = ["./", "index.html", "style.css", "icons.js", "art.js", "voice.js", "vox.js", "course.js", "stories.js", "packs.js", "ear.js", "mic.js", "echo.js", "live.js", "talk.js", "role.js", "play.js", "act.js", "app.js", "pwa.js", "icon.svg", "icons/a1-192.png", "icons/a1-512.png", "icons/a1-mask-512.png", "icons/a1-apple-180.png", "manifest.webmanifest"];
 
 // Картинки меняются редко, поэтому лежат отдельно и при обновлении приложения заново не качаются. Поменяли картинку — увеличьте версию.

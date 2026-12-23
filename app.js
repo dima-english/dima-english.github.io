@@ -1219,6 +1219,15 @@ function drawLogin() {
     $("#whoNew").onclick = () => { LG = { step: !Object.values(PEOPLE).some(p => p.own) && window.PWA && PWA.gate() ? "inst" : "new" }; drawLogin(); box.scrollTop = 0; };
     return;
   }
+  if (LG.step === "get") {
+    const g = PWA.page();
+    box.innerHTML = `<div class="lg-land">${ART.tall()}</div><div class="lg-wrap gt"><div class="gt-h"><img class="lg-mark" src="icon.svg" width="76" height="76" alt=""><h1>Английский с нуля до A1</h1><p>Два коротких урока в\u00a0день. Бесплатно и без регистрации.</p></div>
+      <div class="gt-card"><h2>${g.title}</h2>${g.html}</div>
+      <button class="link gt-skip" id="getSkip">${g.skip}</button></div>`;
+    g.bind($(".gt-card", box));
+    $("#getSkip").onclick = () => { LG = { step: Object.keys(PEOPLE).some(k => PEOPLE[k].own || lsGet("a1_course_v1:" + k)) ? "who" : "new" }; drawLogin(); box.scrollTop = 0; };
+    return;
+  }
   if (LG.step === "inst") {
     const g = PWA.gate();
     box.innerHTML = `<div class="lg-wrap nw"><button class="p-x lg-back" id="lgBack" aria-label="Назад">‹</button><h1>${g.title}</h1>${g.html}
@@ -1348,7 +1357,7 @@ const BACK = { at: (history.state && history.state.a1) || 0, own: 0 };
 const INNER = { dict: 1, race: 1 }; // открываются из профиля и возвращаются в него
 function depth() {
   const m = $("#modal").hidden ? 0 : 1;
-  if (!$("#login").hidden) return m + (!LG || LG.step === "who" ? 0 : LG.step === "from" ? 2 : 1);
+  if (!$("#login").hidden) return m + (!LG || LG.step === "who" || LG.step === "get" ? 0 : LG.step === "from" ? 2 : 1);
   if (!S || !ME) return m;
   const t = S.tab, pl = $("#plBack");
   return m + ($("#player").hidden ? 0 : 1)
@@ -1415,10 +1424,12 @@ document.addEventListener("keydown", e => {
 /* ========== запуск ========== */
 (function boot() {
   try { SESSION = JSON.parse(lsGet(SESSION_KEY) || "null"); } catch (e) { SESSION = null; }
-  if (!SESSION || !PEOPLE[SESSION.name]) { SESSION = null; return showLogin(); }
+  const get = window.PWA && PWA.wanted(); // пришли по ссылке «скачать»
+  if (!SESSION || !PEOPLE[SESSION.name]) { SESSION = null; showLogin(); if (get) { LG = { step: "get" }; drawLogin(); } return; }
   ME = SESSION.name; S = load();
   try { BOARD = JSON.parse(lsGet("a1_board") || "null"); } catch (e) {}
   render(); warm();
+  if (get) PWA.sheet();
   pull();
   // вернулись в приложение — подтягиваем свежие данные соперника и сохраняем своё
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && SESSION && !P) pull(); });

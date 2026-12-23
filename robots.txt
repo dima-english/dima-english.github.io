@@ -1,2 +1,10 @@
+# Карточка ссылки в мессенджерах; для поиска сайт закрыт
+User-agent: TelegramBot
+User-agent: WhatsApp
+User-agent: facebookexternalhit
+User-agent: Twitterbot
+User-agent: vkShare
+Allow: /
+
 User-agent: *
 Disallow: /
