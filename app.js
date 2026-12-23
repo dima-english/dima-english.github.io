@@ -72,6 +72,16 @@ let ME = null, SESSION = null, BOARD = null, SYNC = { at: 0, ok: true, busy: fal
 let S = fresh();
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+/* Журнал сбоев: что и когда не сработало. Лежит только на телефоне, ключ и слова из разговоров сюда не попадают. */
+const oopsList = () => { try { return JSON.parse(lsGet("a1_oops") || "[]"); } catch (e) { return []; } };
+function oops(where, e) {
+  const m = e instanceof SyntaxError ? "ответ не разобрать" : String(e && e.message || e || "неизвестно").replace(/AIza[\w-]+|AQ\.[\w-]+|key=[^&\s]+/g, "…").slice(0, 160);
+  const a = oopsList(), i = a.findIndex(x => x.w === where && x.m === m), old = i < 0 ? null : a.splice(i, 1)[0];
+  a.push({ t: Date.now(), w: where, m, ...(old ? { n: (old.n || 1) + 1 } : {}) });
+  lsSet("a1_oops", JSON.stringify(a.slice(-30)));
+}
+addEventListener("error", e => { if (e.message) oops("экран", e.message + " " + String(e.filename || "").split("/").pop() + ":" + e.lineno); });
+addEventListener("unhandledrejection", e => oops("экран", e.reason));
 const lsDel = k => { try { localStorage.removeItem(k); } catch (e) {} };
 // Прогресс версии 1: в теме было два урока слов по 10. Переносим отметки на уроки по 5 слов.
 function revive(raw) {
@@ -451,7 +461,7 @@ function renderStep() {
   switch (st.type) {
     case "theory": {
       const b = st.block;
-      h = `<div class="kicker">Правило</div><h2 class="p-h">${esc(b.h)}</h2><div class="theory">${b.t}</div>
+      h = `<div class="kicker">Правило</div><h2 class="p-h">${esc(b.h)}</h2><div class="theory">${own(b.t)}</div>
         <div class="exs">${(b.ex || []).map(e => `<button class="ex" data-say="${esc(e[0])}"><span class="ex-ic">${ICON("sound")}</span><span><b>${esc(e[0])}</b><small>${esc(e[1])}</small></span></button>`).join("")}</div>`;
       setGo("Понятно", true); break;
     }
@@ -806,7 +816,7 @@ function homeView() {
       ${ART.land({ w: 390, h: 620, states: floorU.map(u => unitDone(u) === u.lessons.length ? 2 : nl && nl.u === u ? 1 : 0), top: 262, ground: 478, sun: [322, 232, 32], who: ME })}
       ${topBar()}
       <div class="po-t">${nl ? `<div class="kicker">${esc(nl.title)}</div><h1>${esc(nl.u.title)}</h1>` : `<h1>Вершина ваша: курс пройден</h1>`}</div>
-      <div class="po-b"><p>${doneU ? `Пройдено тем: ${doneU} из ${floorU.length}` : "Каждая тема добавит новую гору"}</p>
+      <div class="po-b"><p>${doneU ? `Пройдено тем: ${doneU} из ${floorU.length}` : "Каждая тема приближает к вершине"}</p>
       ${revFirst ? `<button class="btn sun big" id="revFirst">Сначала повторить · ${due}</button>` : ""}
       ${nl && rest ? `<p><b>На сегодня нового хватит.</b> Завтра продолжим.</p><button class="link" id="cont">Всё равно продолжить</button>`
         : nl ? `<button class="btn ${revFirst ? "ghost" : "sun"} big" id="cont">${doneAll ? "Продолжить" : "Начать"}</button>` : ""}</div></section>
@@ -854,8 +864,11 @@ function unitCard(u) {
   </div>`;
 }
 
+// в текстах правил вместо смайликов свои значки
+const OWN = { "🔊": "sound", "🐢": "slow", "💡": "bulb", "❌": "close", "✅": "check", "⚠": "warn" };
+const own = t => t.replace(/(🔊|🐢|💡|❌|✅|⚠)\uFE0F?/gu, (m, e) => `<span class="in-ic i-${OWN[e]}">${ICON(OWN[e])}</span>`);
 function cheatSheet(u) {
-  modal(`<div class="kicker">${u.icon} Шпаргалка</div><h2 class="p-h">${esc(u.title)}</h2>` + u.theory.map(b => `<h3 class="m-h">${esc(b.h)}</h3><div class="theory">${b.t}</div>
+  modal(`<div class="kicker">Шпаргалка</div><h2 class="p-h">${esc(u.title)}</h2>` + u.theory.map(b => `<h3 class="m-h">${esc(b.h)}</h3><div class="theory">${own(b.t)}</div>
     <div class="exs">${(b.ex || []).map(e => `<button class="ex" data-say="${esc(e[0])}"><span class="ex-ic">${ICON("sound")}</span><span><b>${esc(e[0])}</b><small>${esc(e[1])}</small></span></button>`).join("")}</div>`).join("")
     + `<h3 class="m-h">Слова темы</h3><div class="wlist">${u.words.map(wordRow).join("")}</div>`);
 }
@@ -893,7 +906,7 @@ function dictView() {
     const q = norm(dictQ);
     const out = units.map(u => {
       const list = [...u.words, ...u.phrases].filter(it => ITEMS.get(it.k) === it && (dictAll || S.srs[it.k]) && (!q || norm(it.en).includes(q) || norm(it.ru).includes(q)));
-      return list.length ? `<h3 class="sec">${u.icon} ${esc(u.title)}</h3><div class="card wlist">${list.map(wordRow).join("")}</div>` : "";
+      return list.length ? `<h3 class="sec">${esc(u.title)}</h3><div class="card wlist">${list.map(wordRow).join("")}</div>` : "";
     }).join("");
     $("#dlist").innerHTML = out || `<div class="card muted center">${dictAll || q ? "Ничего не найдено" : "Здесь появятся слова из пройденных уроков"}</div>`;
   };
@@ -907,7 +920,7 @@ function meView() {
   const syncTxt = !API ? "Таблица ещё не подключена — прогресс только на этом устройстве"
     : SYNC.ok && SYNC.at ? "Сохранено в таблице · " + new Date(SYNC.at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
     : SYNC.ok ? "Соединяюсь с таблицей…" : "Нет связи с таблицей — прогресс сохранится, когда появится интернет";
-  $("#app").innerHTML = `<div class="me-top"><i></i>${ART.bust(ME)}${ART.land({ w: 390, h: 150, top: 20, ground: 96 })}</div><div class="me-n"><h1>${PEOPLE[ME].name}</h1><p>${syncTxt}</p></div>
+  $("#app").innerHTML = `<div class="me-top"><i></i>${ART.land({ w: 390, h: 150, top: 20, ground: 96 })}${ART.bust(ME)}</div><div class="me-n"><h1>${PEOPLE[ME].name}</h1><p>${syncTxt}</p></div>
     <div class="nums">
     <div class="stats3"><div><b>${S.xp}</b>опыта</div><div><b>${streakNow()}</b>дней подряд</div><div><b>${passed}</b>тем сдано</div></div>
     <div class="stats3"><div><b>${learnedCount("w")}</b>слов выучено</div><div><b>${learnedCount("p")}</b>фраз</div><div><b>${LESSONS.filter(l => isDone(l.id)).length}</b>уроков</div></div></div>

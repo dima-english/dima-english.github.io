@@ -84,7 +84,7 @@ const LIVE = (() => {
         on = true; who = l; fadeAt = 0; end = Math.max(end, Math.ceil((ctx.currentTime + .05) * RATE + LAG)); flush(l, true);
       },
       // собеседник передумал отвечать: то, что ещё не зазвучало, выбрасываем
-      drop(id = "") { const l = lane(id); if (on && who === l) return; l.q = []; l.have = 0; l.gap = false; },
+      drop(id = "") { const l = lane(id); if (on && who === l) return false; l.q = []; l.have = 0; l.gap = false; return true; },
       has: () => !!any(),
       // громкость того, что звучит прямо сейчас
       level() { const f = ctx.currentTime * RATE; while (env.length && env[0][0] + 1200 <= f) env.shift(); return env.length && env[0][0] <= f ? env[0][1] : 0; },
@@ -144,15 +144,16 @@ const LIVE = (() => {
     }
   }
   const name = me => me.o.chat ? "Разговор" : "Живой перевод";
+  let plain = false; // модель не приняла подсказку слов: до перезапуска больше не предлагаем
   function open(me, c) {
     const ws = c.ws = new WebSocket(URL_ + encodeURIComponent(me.o.key));
     c.ready = false; c.half = "";
     // на слабой связи соединение может зависнуть: не ждём, пробуем заново
     const slow = setTimeout(() => { if (cur === me && c.ws === ws && !c.ready) { ws.onclose({ code: "долго нет ответа", reason: "" }); try { ws.close(); } catch (e) {} } }, 8000);
     ws.onopen = () => ws.send(JSON.stringify({ setup: me.o.chat ? {
-      model: CHAT[me.spare || 0], systemInstruction: { parts: [{ text: c.s.hint() }] }, inputAudioTranscription: {}, outputAudioTranscription: {},
+      model: CHAT[me.spare || 0], systemInstruction: { parts: [{ text: c.s.hint() }] }, inputAudioTranscription: me.o.words && !plain ? { customVocabulary: me.o.words } : {}, outputAudioTranscription: {},
       // ученик подбирает слова: пауза посреди фразы — ещё не конец
-      realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 1200, endOfSpeechSensitivity: "END_SENSITIVITY_LOW" } },
+      realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: me.o.pause || 1200, endOfSpeechSensitivity: "END_SENSITIVITY_LOW" } },
       sessionResumption: c.handle ? { handle: c.handle } : {},
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { languageCode: c.s.code, voiceConfig: { prebuiltVoiceConfig: { voiceName: me.o.voice } } } } } : {
       model: MODEL, systemInstruction: { parts: [{ text: c.s.hint }] }, inputAudioTranscription: {}, outputAudioTranscription: {},
@@ -167,7 +168,12 @@ const LIVE = (() => {
       clearTimeout(slow);
       if (cur !== me || c.ws !== ws) return;
       const was = c.ready; c.ready = false; c.ws = null;
+      oops(name(me), "связь закрыта: " + e.code + " " + (e.reason || ""));
       if (me.o.chat) {
+        // оборвалось до приветствия: на новой связи собеседник здоровается сначала
+        if (!me.hello) { c.hi = false; c.handle = ""; me.play.drop(c.s.id); me.o.onCut(); }
+        // подсказка слов для распознавания нужна не всем моделям: не приняли — обходимся без неё
+        if (!me.hello && me.o.words && !plain && /invalid|unknown|unsupported|not supported/i.test(e.reason)) { plain = true; return open(me, c); }
         // продолжить прежний разговор не вышло — начинаем связь заново, ход разговора есть в указаниях
         if (!was && c.handle) { c.handle = ""; return open(me, c); }
         if (/quota|limit|exceed|not found|not supported|invalid/i.test(e.reason) && !me.spare) { me.spare = 1; c.handle = ""; return open(me, c); }
@@ -183,8 +189,8 @@ const LIVE = (() => {
     if (m.setupComplete) {
       c.ready = true;
       c.wait.forEach(d => send(c, d)); c.wait = [];
-      if (me.o.chat && !c.hi) { c.hi = true; c.ws.send(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text: me.o.first }] }], turnComplete: true } })); }
-      if (me.chans.every(x => x.ready)) set(me, "listen");
+      if (me.o.chat && !c.hi) { c.hi = true; me.hiAt = Date.now(); c.ws.send(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text: me.o.first }] }], turnComplete: true } })); }
+      if (!me.o.chat && me.chans.every(x => x.ready)) set(me, "listen");
     }
     if (m.goAway) {
       // сервер меняет соединение: старое ещё договаривает начатую фразу
@@ -194,7 +200,7 @@ const LIVE = (() => {
     if (m.sessionResumptionUpdate && m.sessionResumptionUpdate.resumable && m.sessionResumptionUpdate.newHandle) c.handle = m.sessionResumptionUpdate.newHandle;
     const s = m.serverContent; if (!s) return;
     c.tries = 0;
-    if (s.interrupted && me.o.chat) { me.play.drop(c.s.id); me.o.onCut(); }
+    if (s.interrupted && me.o.chat && me.play.drop(c.s.id)) me.o.onCut();
     if (s.inputTranscription && s.inputTranscription.text) { me.lastUse = Date.now(); me.o.onIn(c.s.id, s.inputTranscription.text); }
     if (s.outputTranscription && s.outputTranscription.text) me.o.onOut(c.s.id, s.outputTranscription.text);
     ((s.modelTurn && s.modelTurn.parts) || []).forEach(p => {
@@ -207,7 +213,7 @@ const LIVE = (() => {
       if (!me.play.has()) me.heldAt = Date.now();
       me.play.push(buf, c.s.id);
     });
-    if (s.turnComplete && me.o.chat) me.o.onTurn();
+    if (s.turnComplete && me.o.chat) { me.hello = true; me.o.onTurn(); }
     pump(me);
   }
   const send = (c, data) => {
@@ -216,9 +222,11 @@ const LIVE = (() => {
     if (c.ws.bufferedAmount > 200000) lost++; else c.ws.send(JSON.stringify({ realtimeInput: { audio: { data, mimeType: "audio/pcm;rate=16000" } } }));
   };
   const talking = me => me.play.busy();
+  // пока собеседник не поздоровался, микрофон закрыт: иначе шум рядом обрывает первую реплику
+  const greeting = me => me.o.chat && !me.hello && !(me.hiAt && Date.now() - me.hiAt > 9000);
   function mic(me, pcm) {
     if (cur !== me) return;
-    const closed = talking(me) || (window.speechSynthesis && speechSynthesis.speaking);
+    const closed = talking(me) || greeting(me) || (window.speechSynthesis && speechSynthesis.speaking);
     if (!closed) {
       let sum = 0; for (let i = 0; i < pcm.length; i += 4) sum += pcm[i] * pcm[i];
       const rms = Math.sqrt(sum / (pcm.length / 4)) / 32768;
@@ -240,11 +248,11 @@ const LIVE = (() => {
     pump(me);
     const sp = talking(me);
     if (me.o.onLevel) me.o.onLevel(sp ? me.play.level() : me.state === "listen" ? me.level || 0 : 0);
-    if (me.chans.every(c => c.ready)) set(me, me.out.state !== "running" || me.inp.state !== "running" ? "tap" : talking(me) ? "speak" : "listen");
+    if (me.chans.every(c => c.ready)) set(me, me.out.state !== "running" || me.inp.state !== "running" ? "tap" : talking(me) ? "speak" : greeting(me) ? "connect" : "listen");
     if (Date.now() - me.lastUse > IDLE) end(me, name(me) + " выключен: 5 минут тишины");
   }
   function set(me, s, text) { if (me.state !== s || text) { me.state = s; me.o.onState(s, text || ""); } }
-  function end(me, text) { stop(); me.o.onState("off", text); }
+  function end(me, text) { if (text) oops(name(me), text); stop(); me.o.onState("off", text); }
   function stop() {
     const me = cur; if (!me) return;
     cur = null; clearInterval(me.timer);

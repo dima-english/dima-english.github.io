@@ -32,11 +32,11 @@ const PLAY = (() => {
 
   function frame(html, back) {
     run++;
-    $("#app").innerHTML = `<div class="pl ${pack ? "pl-" + pack.id : ""}"><button class="pl-back" id="plBack">‹ ${back.t}</button>${html}</div>`;
+    $("#app").innerHTML = `<div class="pl ${pack ? "pl-" + pack.id : ""}"><button class="pl-back" id="plBack">${ICON("back")}${back.t}</button>${html}</div>`;
     $("#plBack").onclick = () => { TALK.stop(); back.go(); };
     scrollTo(0, 0);
   }
-  const langSeg = () => `<div class="seg pl-lang">${Object.entries(TALK.LANGS).map(([k, l]) => `<button data-pl="${k}" class="${k === lang() ? "on" : ""}">${l.flag} ${l.name}</button>`).join("")}</div>`;
+  const langSeg = () => `<div class="seg pl-lang">${Object.entries(TALK.LANGS).map(([k, l]) => `<button data-pl="${k}" class="${k === lang() ? "on" : ""}">${l.name}</button>`).join("")}</div>`;
   const noVoice = () => TALK.hasVoice(lang()) ? "" : `<p class="muted small">Голос для этого языка в телефоне не найден. Его можно установить в настройках Android: «Синтез речи».</p>`;
   const bindLang = again => $$("[data-pl]").forEach(b => b.onclick = () => { st().lang = b.dataset.pl; save(); again(); });
 
@@ -92,7 +92,7 @@ const PLAY = (() => {
     $$("[data-r]").forEach(b => b.onclick = () => { const y = b.dataset.r === "1"; mark(pack, x, y); recall(list, i + 1, ok + (y ? 1 : 0)); });
   }
   function done(ok, total) {
-    frame(`<div class="card center pl-r"><span class="hop">🎉</span><h2>${pack.pics ? "Молодец!" : "Закончили"}</h2>${total ? `<p class="muted">Вспомнили сами: ${ok} из ${total}</p>` : ""}</div>
+    frame(`<div class="card center pl-r"><span class="hop">${ART.topic("🏆")}</span><h2>${pack.pics ? "Молодец!" : "Закончили"}</h2>${total ? `<p class="muted">Вспомнили сами: ${ok} из ${total}</p>` : ""}</div>
       <button class="btn primary big" id="plMore">Ещё раз</button><button class="btn" id="plTh">Другая тема</button>`, { t: "Темы", go: themes });
     $("#plMore").onclick = () => pack.pics ? find(deck(pack, theme), 0) : recall(deck(pack, theme), 0, 0);
     $("#plTh").onclick = themes;

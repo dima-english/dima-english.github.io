@@ -174,7 +174,7 @@ const TALK = (() => {
         return;
       } catch (e) {
         last = e.code ? e : fail("net", navigator.onLine === false ? "Нет интернета" : "Gemini не отвечает");
-        notes.push(model.replace("gemini-", "") + ": " + last.message);
+        notes.push(model.replace("gemini-", "") + ": " + last.message); oops("Перевод, " + model.replace("gemini-", ""), last);
         // модель, которая не ответила, минуту не трогаем: следующий перевод сразу идёт к рабочей
         busyUntil[model] = Date.now() + 60000;
         if (item.tr) { item.tr = item.note = item.rom = ""; item.words = null; if (spoken && TTS) speechSynthesis.cancel(); spoken = false; }
@@ -248,15 +248,15 @@ const TALK = (() => {
   // короткий вопрос к текстовой модели, ответ — JSON; если первая занята, спрашиваем вторую
   async function ask(text, max) {
     let last = null;
-    for (const m of [MODELS[2], MODELS[1]]) {
+    for (const m of [MODELS[2], MODELS[1], MODELS[0]]) {
       const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
       try {
         const r = await fetch(BASE + m + ":generateContent", { method: "POST", signal: ctl.signal, headers: { "Content-Type": "application/json", "x-goog-api-key": key() },
           body: JSON.stringify({ contents: [{ role: "user", parts: [{ text }] }], generationConfig: { maxOutputTokens: max, responseMimeType: "application/json", thinkingConfig: { thinkingLevel: "MINIMAL" } } }) });
-        if (!r.ok) throw new Error("ошибка " + r.status);
+        if (!r.ok) throw fail(r.status === 429 ? "limit" : "http", "ошибка " + r.status);
         const j = await r.json();
         return JSON.parse(j.candidates[0].content.parts.map(p => p.thought ? "" : p.text || "").join("").replace(/^```(?:json)?|```$/g, "").trim());
-      } catch (e) { last = e; } finally { clearTimeout(timer); }
+      } catch (e) { last = e; oops("Вопрос к Gemini, " + m.replace("gemini-", ""), e); if (navigator.onLine === false) break; } finally { clearTimeout(timer); }
     }
     throw last;
   }
@@ -308,6 +308,7 @@ const TALK = (() => {
       const v = vs.find(x => x.name === opt.voices[lang]) || vs[0];
       u.lang = tag(lang); if (v) u.voice = v;
       u.rate = slow ? 0.55 : opt.rate;
+      u.onerror = e => { if (/interrupted|canceled/.test(e.error)) return; oops("Голос телефона", e.error); toast(/not-allowed/.test(e.error) ? "Коснитесь экрана и нажмите ещё раз" : `${lang === "ru" ? "Русский" : LANGS[lang].name} голос телефона не сработал. Его можно установить в настройках Android: «Синтез речи»`); };
       clearTimeout(spT);
       if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); spT = setTimeout(() => speechSynthesis.speak(u), 40); }
       else speechSynthesis.speak(u);
@@ -550,7 +551,7 @@ const TALK = (() => {
       <div class="hero-meta-l">${d ? "ждут повторения" : inWork ? "на сегодня всё повторено" : "пока нечего повторять"}</div>
       ${d ? `<button class="btn primary big" id="tkTrain">Повторить (${Math.min(15, d)})</button>` : ""}</div>
       <p class="muted small">Слово попадает в изучение, если встретилось дважды или отмечено звёздочкой. Не больше ${PER_DAY} новых в день${waiting ? `, в очереди ещё ${waiting}` : ""}.</p>
-      <div class="card wlist">${list.map(([k, x]) => `<div class="vw" data-k="${esc(k)}"><button data-w="say"><b>${esc(k)}</b><small>${x.rom ? esc(x.rom) + " · " : ""}${esc(x.ru)}${x.s ? " · учу" : ""}</small></button><button data-w="star" class="${x.star ? "on" : ""}" aria-label="Учить">${ICON("star")}</button><button data-w="off" aria-label="Убрать">${ICON("close")}</button></div>`).join("") || `<div class="muted center">Поговорите через переводчик, и слова появятся здесь</div>`}</div>`;
+      <div class="card wlist">${list.map(([k, x]) => `<div class="vw" data-k="${esc(k)}"><button data-w="say"><b>${esc(k)}</b><small>${x.rom ? esc(x.rom) + " · " : ""}${esc(x.ru)}${x.s ? " · учу" : ""}</small></button><button data-w="star" class="${x.star ? "on" : ""}" aria-label="Учить">${ICON("star")}</button><button data-w="off" aria-label="Убрать">${ICON("close")}</button></div>`).join("") || `<div class="muted center empty">Поговорите через переводчик, и слова появятся здесь</div>`}</div>`;
     const t = $("#tkTrain", box); if (t) t.onclick = train;
     const ph = $("#phGo", box); if (ph) ph.onclick = () => { stop(); page = "phr"; draw(); phrStart(); };
     $(".wlist", box).onclick = e => {
@@ -753,6 +754,10 @@ const TALK = (() => {
     for (let i = 0; i < n; i++) u[44 + i] = raw.charCodeAt(i);
     return URL.createObjectURL(new Blob([u], { type: "audio/wav" }));
   }
+  function oopsCard() {
+    const a = oopsList().reverse(); if (!a.length) return "";
+    return `<details class="card"><summary>Журнал сбоев (${a.length})</summary><p class="muted">Только на этом телефоне. Ключа и слов из разговоров здесь нет.</p><div class="oops">${a.map(x => `<p><small>${new Date(x.t).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · ${esc(x.w)}${x.n ? " · " + x.n + " раз" : ""}</small>${esc(x.m)}</p>`).join("")}</div><button class="btn" id="oCopy">Скопировать</button><button class="btn" id="oClear">Очистить журнал</button></details>`;
+  }
   function soundReport() {
     const x = LIVE.report(); if (!x) return "";
     const f = n => n.toFixed(1).replace(".", ",") + " с";
@@ -764,7 +769,7 @@ const TALK = (() => {
       <h3 class="sec">Режим</h3><div class="card set"><label class="tg"><span>Слушать без кнопок</span><input type="checkbox" id="tkHands" ${opt.manual ? "" : "checked"}><i></i></label><label class="tg"><span>Произносить перевод в режиме с кнопками</span><input type="checkbox" id="tkAuto" ${opt.auto ? "checked" : ""}><i></i></label>
       <p class="muted">Ниже — голос телефона. Он звучит в режиме с кнопками и при повторе фраз.</p><label>Скорость <input type="range" id="tkRate" min="0.6" max="1.2" step="0.05" value="${opt.rate}"></label>
       ${vs.length ? `<label>${L().name} голос<select id="tkVoice">${vs.map(v => `<option ${v.name === opt.voices[opt.lang] ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</select></label>` : `<p class="muted">${L().name} голос в телефоне не найден. Установите его в настройках Android: «Синтез речи» → Google → «Установка голосовых данных».</p>`}
-      <button class="btn" id="tkTest">Проверить голос телефона</button><button class="btn danger" id="tkClear">Очистить разговор</button></div>${soundReport()}${key() ? `<details class="card"><summary>Заменить ключ Gemini</summary>${keyCard()}</details>` : keyCard()}`;
+      <button class="btn" id="tkTest">Проверить голос телефона</button><button class="btn danger" id="tkClear">Очистить разговор</button></div>${soundReport()}${oopsCard()}${key() ? `<details class="card"><summary>Заменить ключ Gemini</summary>${keyCard()}</details>` : keyCard()}`;
     $$(".hv button", box).forEach(b => b.onclick = () => {
       opt.hv = b.dataset.v; saveOpt();
       $$(".hv button", box).forEach(x => x.classList.toggle("on", x === b));
@@ -776,6 +781,11 @@ const TALK = (() => {
     const v = $("#tkVoice", box); if (v) v.onchange = e => { opt.voices[opt.lang] = e.target.value; saveOpt(); speak(L().hello, opt.lang); };
     $("#tkTest", box).onclick = () => speak(L().hello, opt.lang);
     $("#tkClear", box).onclick = () => { if (confirm("Удалить этот разговор с телефона? Слова и фразы для уроков останутся.")) { logs[opt.lang] = []; saveLog(opt.lang); toast("Разговор очищен"); } };
+    const oc = $("#oCopy", box); if (oc) oc.onclick = async () => {
+      const t = oopsList().map(x => new Date(x.t).toLocaleString("ru-RU") + " | " + x.w + (x.n ? " ×" + x.n : "") + " | " + x.m).join("\n");
+      try { await navigator.clipboard.writeText(t); toast("Скопировано, можно вставить в чат"); } catch (e) { toast("Не скопировалось, сделайте снимок экрана"); }
+    };
+    const ol = $("#oClear", box); if (ol) ol.onclick = () => { lsSet("a1_oops", "[]"); ol.closest("details").remove(); };
     bindKey(box);
   }
   function talkPage(box) {
