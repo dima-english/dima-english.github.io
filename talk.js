@@ -169,7 +169,7 @@ const TALK = (() => {
         await stream(model, item, t => {
           const o = parse(t); if (!mine()) return;
           // на записи свой же перевод из динамика: ни показывать, ни переводить его не нужно
-          if (heardIt && o.heard && o.heard.full && lv && parrot(lv, o.heard.t)) item.own = true;
+          if (heardIt && o.heard && o.heard.full && lv && own(lv, o.heard.t, o.tr && o.tr.t)) item.own = true;
           if (item.own || heardIt && !item.from && !(o.heard && o.heard.full)) return;
           if (heardIt && o.lang && o.lang.full && o.lang.t !== "none" && !item.from) { item.from = o.lang.t === "ru" ? "ru" : item.lang; add(item); }
           if (heardIt && !item.from) return;
@@ -226,15 +226,32 @@ const TALK = (() => {
   /* Реплика. Оба канала слышат обоих: один переводит с русского, второй на русский, лишний должен молчать.
      Но иногда лишний повторяет услышанное на том же языке. Поэтому сначала решаем, на каком языке говорили,
      и берём перевод только с нужной стороны. */
-  const blank = me => ({ votes: { ru: 0, [me.lang]: 0 }, src: { ru: "", [me.lang]: "" }, out: { ru: "", [me.lang]: "" }, side: "", item: null, at: 0 });
+  const blank = me => ({ votes: { ru: 0, [me.lang]: 0 }, src: { ru: "", [me.lang]: "" }, out: { ru: "", [me.lang]: "" }, side: "", item: null, at: 0, rec: null });
   const turnNew = me => me.turn = blank(me);
   // фразу уже переводит запасная модель, и с тех пор никто не говорил: всё, что пришло по живому каналу, — о ней же
   const late = me => !!me.save && me.save.u === me.u;
-  // телефон услышал собственный перевод: почти все слова — из только что прозвучавшей фразы
-  const bag = s => (s.toLowerCase().normalize("NFC").match(lvHan) || s.toLowerCase().normalize("NFC").match(/[\p{L}\p{N}]+/gu) || []), lvHan = /[\u4e00-\u9fff]/g;
-  function parrot(me, text) {
-    const w = bag(text); if (w.length < 3 || !me.said || Date.now() - me.said.at > 12000) return false;
-    const was = new Set(bag(me.said.tr)); return w.filter(x => was.has(x)).length / w.length >= .8;
+  /* Последняя защита от перевода самого себя. Звук перевода отсекает echo.js, но если что-то просочилось, это видно по словам:
+     услышано то, что телефон сам только что сказал, или перевод вернулся к исходной фразе. Сравниваем без тонов и ударений:
+     в эхе распознавание их путает. Человек мог и правда повторить за телефоном, поэтому строгость разная:
+     мягко судим, только если звук пришёл из-под перевода (LIVE.over). */
+  const lvHan = /[\u4e00-\u9fff]/g, bag = s => { s = (s || "").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d"); return s.match(lvHan) || s.match(/[\p{L}\p{N}]+/gu) || []; };
+  // какая доля слов x идёт в том же порядке внутри y
+  function alike(x, y) {
+    let p = new Array(y.length + 1).fill(0);
+    for (const w of x) { const c = [0]; for (let j = 0; j < y.length; j++) c.push(w === y[j] ? p[j] + 1 : Math.max(p[j + 1], c[j])); p = c; }
+    return x.length ? p[y.length] / x.length : 0;
+  }
+  function own(me, heard, back, mine) {
+    const over = LIVE.over(), now = Date.now(), recs = me.recs.filter(r => r !== mine && now - r.at < (over ? 20000 : 12000)), h = bag(heard), b = bag(back);
+    return h.length > 1 && recs.some(r => alike(h, bag(r.tr)) >= (h.length < 3 ? over ? 1 : 2 : over ? .6 : .85)) || b.length > 2 && recs.some(r => alike(b, bag(r.src)) >= (over ? .7 : .9))
+      // хвост фразы, сказанной поверх перевода: её начало уже переведено
+      || over && h.length > 2 && recs.some(r => alike(h, bag(r.src)) >= .85);
+  }
+  const rec = (me, r) => { me.recs.push(r); if (me.recs.length > 6) me.recs.shift(); return r; };
+  // свои же слова: ни показывать, ни произносить
+  function disown(me, t) {
+    if (t.echo || t.item && t.item.tr && !LIVE.drop(t.side)) return;
+    t.echo = true; me.stat.own++; if (t.item) { remove(t.item); t.item = null; } me.recs = me.recs.filter(r => r !== t.rec); t.rec = null;
   }
   function decide(me) {
     const t = me.turn, x = me.lang; if (!t || t.echo || t.item && t.item.tr) return;
@@ -255,7 +272,7 @@ const TALK = (() => {
     if (!LIVE.ok()) return toast("Этот браузер не поддерживает живой перевод. Откройте в Chrome");
     if (REC_ON) { REC_ON.drop = true; REC_ON.rec.abort(); }
     hushTalk();
-    const lang = opt.lang, X = LANGS[lang], how = guide(lang), me = lv = { lang, turn: null, outAt: 0, empty: 0, stat: { said: 0, saved: 0, lost: 0 } };
+    const lang = opt.lang, X = LANGS[lang], how = guide(lang), me = lv = { lang, turn: null, outAt: 0, empty: 0, recs: [], stat: { said: 0, saved: 0, lost: 0, own: 0 } };
     // id стороны — кто говорит: "ru" переводим на язык собеседника, и наоборот
     LIVE.start({
       key: key(), voice: opt.hv === "clone" ? "" : opt.hv,
@@ -265,7 +282,7 @@ const TALK = (() => {
       onEar: (what, u) => {
         if (lv !== me) return;
         if (what === "hear") { me.u = u; mark(me, "hear"); miss(false); return; }
-        me.stat.said++; mark(me, "wait"); setTimeout(() => check(me, u, u.end), WAIT);
+        me.stat.said++; mark(me, "wait"); setTimeout(() => check(me, u, u.end), WAIT + (u.over ? 700 : 0));
       },
       onIn: (id, text, code) => {
         const l = langOf(text, code, lang); if (/\p{L}/u.test(text) && !l) return;
@@ -274,7 +291,7 @@ const TALK = (() => {
         if (me.turn && me.turn.item && me.turn.item.tr && l && l !== me.turn.side && id === l) liveClose(me);
         const t = me.turn || turnNew(me);
         t.src[id] = (t.src[id] + text).slice(-900); if (l) t.votes[l] += text.length;
-        const own = parrot(me, t.src[id]); if (own !== !!t.echo && !(t.item && t.item.tr)) { t.echo = own; if (own && t.item) { remove(t.item); t.item = null; } }
+        if (own(me, t.src[id], "", t.rec)) disown(me, t); else if (t.echo && !t.back) t.echo = false; // дальше пошли другие слова — это человек
         keepOpen(me); decide(me);
         if (t.item && t.item.tr && id === t.side) { t.item.src = t.src[id].trimStart(); paint(t.item); }
       },
@@ -283,7 +300,9 @@ const TALK = (() => {
         if (late(me)) { if (me.save.item.tr) return false; const s = me.save; s.stop(); me.save = null; me.turn = s.turn || blank(me); }
         const t = me.turn || turnNew(me);
         if (t.echo || t.side && id !== t.side && t.votes[t.side]) return false;
-        t.out[id] += text; t.at = t.at || Date.now(); keepOpen(me); decide(me);
+        t.out[id] += text; t.at = t.at || Date.now(); keepOpen(me);
+        if (own(me, "", t.out[id], t.rec)) { disown(me, t); if (t.echo) { t.back = true; return false; } }
+        decide(me); if (id === t.side) { t.rec = t.rec || rec(me, {}); Object.assign(t.rec, { tr: t.out[id], src: t.src[id], at: Date.now() }); }
         if (t.item && id === t.side) { t.item.tr = t.out[id]; t.item.state = "flow"; me.outAt = Date.now(); if (me.sign !== "speak") mark(me, ""); paint(t.item); }
       },
       deny: id => late(me) && !!me.save.item.tr || !!(me.turn && me.turn.echo) || !!(me.turn && me.turn.side && id !== me.turn.side && me.turn.votes[me.turn.side]),
@@ -297,7 +316,7 @@ const TALK = (() => {
     const it = me.turn && me.turn.item; me.turn = null; if (!it) return;
     it.src = it.src.replace(/\s+/g, " ").trim(); it.tr = it.tr.replace(/\s+/g, " ").trim();
     if (!it.tr) return remove(it);
-    it.state = "done"; me.said = { tr: it.tr, at: Date.now() }; paint(it); saveLog(it.lang); extras(it);
+    it.state = "done"; paint(it); saveLog(it.lang); extras(it);
   }
   /* Страховка. Человек договорил, а живой канал перевода не дал: запись фразы уходит обычной модели Gemini,
      она сама слышит, на каком языке сказано, и переводит. Молчания в ответ на речь быть не должно. */
@@ -317,8 +336,8 @@ const TALK = (() => {
     translate(item).then(() => {
       if (save.off) return;
       delete item.audio; if (me.save === save && !item.tr) me.save = null;
-      if (item.tr) { me.empty = 0; me.said = { tr: item.tr, at: Date.now() }; me.stat.saved++; mark(me, ""); return; }
-      remove(item); if (item.own) return mark(me, ""); me.empty++;
+      if (item.tr) { me.empty = 0; rec(me, { tr: item.tr, src: item.src, at: Date.now() }); me.stat.saved++; mark(me, ""); return; }
+      remove(item); if (item.own) { me.stat.own++; return mark(me, ""); } me.empty++;
       if (lv === me && (words || u.loud > 5 && u.n > 7)) { me.stat.lost++; mark(me, "miss"); miss(true); } else mark(me, "");
     });
   }
@@ -334,7 +353,9 @@ const TALK = (() => {
   let last = null; // итог последнего разговора: сколько фраз услышано и сколько осталось без перевода
   function tally(me) {
     if (!me.stat.said) return; last = me.stat; const e = (LIVE.report() || {}).ear;
-    if (last.lost) oops("Переводчик", `из ${last.said} фраз не разобрано ${last.lost}` + (e ? `; шум ${(e.floor * 1000).toFixed(1)}, усиление ${e.gain.toFixed(1)}, эхо ${(e.coup * 100).toFixed(0)}%` : ""));
+    const x = LIVE.report();
+    if (last.lost) oops("Переводчик", `из ${last.said} фраз не разобрано ${last.lost}` + (e ? `; шум ${(e.floor * 1000).toFixed(1)}, усиление ${e.gain.toFixed(1)}` : ""));
+    if (x && (x.breaks || last.own || e && e.starve)) oops("Звук переводчика", `фраз ${x.phrases}, сеть прервала ${x.breaks}, динамик заикался ${e && e.starve !== null ? e.starve : "?"}, услышал себя ${last.own}, запас ${x.need.toFixed(1)}`);
   }
   function liveOff() { const me = lv; if (me && me.save) me.save.stop(); lv = null; LIVE.stop(); if (me) tally(me); if (me) liveClose(me); miss(false); bar("off"); }
   // слова для изучения и пиньинь — в фоне, разговор их не ждёт
@@ -901,7 +922,7 @@ const TALK = (() => {
   function soundReport() {
     const x = LIVE.report(); if (!x) return "";
     const f = n => n.toFixed(1).replace(".", ",") + " с";
-    return `<details class="card"><summary>Проверка звука</summary><p class="muted">Последний разговор: фраз ${x.phrases}, голоса ${f(x.sec)}. Прерывался: ${x.breaks} раз. Самая долгая задержка сети: ${f(x.maxGap)}. Запас: ${f(x.need)}, ожидание ${f(x.gap)}. Убрано тишины: ${f(x.cut)}. Не дошло с микрофона: ${f(x.lost)}.${last ? ` Услышано фраз: ${last.said}, запасной перевод выручил: ${last.saved}, не разобрано: ${last.lost}.` : ""}${x.ear ? ` Шум вокруг: ${(x.ear.floor * 1000).toFixed(1)}, усиление голоса: ${x.ear.gain.toFixed(1)}, свой голос слышен: ${(x.ear.coup * 100).toFixed(0)}%, говорили поверх: ${x.ear.barges}.${x.ear.starve === null ? "" : ` Динамик заикался: ${x.ear.starve} раз.`}${x.ear.echoOff ? " Вычитание своего голоса выключено: телефон не успевает." : ""}` : ""}</p></details>`;
+    return `<details class="card"><summary>Проверка звука</summary><p class="muted">Последний разговор: фраз ${x.phrases}, голоса ${f(x.sec)}. Прерывался: ${x.breaks} раз. Самая долгая задержка сети: ${f(x.maxGap)}. Запас: ${f(x.need)}, ожидание ${f(x.gap)}. Убрано тишины: ${f(x.cut)}. Не дошло с микрофона: ${f(x.lost)}.${last ? ` Услышано фраз: ${last.said}, запасной перевод выручил: ${last.saved}, не разобрано: ${last.lost}.` : ""}${x.ear ? ` Шум вокруг: ${(x.ear.floor * 1000).toFixed(1)}, усиление голоса: ${x.ear.gain.toFixed(1)}, говорили поверх: ${x.ear.barges}, свои слова отброшены: ${last ? last.own : 0}, эхо: ${x.ear.echo ? `${Math.round(x.ear.echo.best * 100)}%, ${x.ear.echo.lag} мс` : "нет"}.${x.ear.starve === null ? "" : ` Динамик заикался: ${x.ear.starve} раз.`}${x.ear.echoOff ? " Вычитание своего голоса выключено: телефон не успевает." : ""}` : ""}</p></details>`;
   }
   function setPage(box) {
     const vs = voices(opt.lang);

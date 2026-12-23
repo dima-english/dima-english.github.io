@@ -778,7 +778,8 @@ function warm() {
   const jobs = "46/600/-.05 42/600/-.045 40/750/-.025 38/600/-.04 36/600/-.045 34/600/-.045 31/600/-.045 27/600/-.045 27/700/-.03 21/650/0 18/600/0 18/700/0 17/600/0 17/500/0 17/650/0 17/700/0 16/600/0 16/500/0 15/600/0 15/500/0 14/650/0 14/600/0 13/700/0 12/600/0 12/500/0 12/400/0"
     .split(" ").map(k => () => { const [z, w, l] = k.split("/"); box.innerHTML = `<p style="font-size:${z}px;font-weight:${w};letter-spacing:${l}em">${abc}</p>`; });
   jobs.push(() => { ART.warm(["land-h", ME]); }, () => { if (TALK.on()) ART.warm([TALK.lang() + "-f"]); });
-  jobs.push(() => { if (TALK.on() && LIVE.ok()) LIVE.warm(); }); // звук переводчика тоже готовим в паузе
+  jobs.push(() => { if (TALK.on() && LIVE.ok()) LIVE.warm(); });
+  jobs.push(() => { if (TALK.on() && LIVE.ok()) LIVE.warm(true); }); // звук переводчика и разговоров тоже готовим в паузе
   // записи голоса для следующего урока: он откроется сразу со звуком, даже без интернета
   jobs.push(() => { const l = nextLesson(); if (l && S.vox !== 0) VOX.ahead(buildLesson(l).flatMap(voiced)); });
   const next = () => { const j = jobs.shift(); if (!j) return box.remove(); j(); void box.offsetHeight; requestIdleCallback(next, { timeout: 2000 }); };

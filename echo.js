@@ -5,7 +5,7 @@
    2) solve — как он искажается по дороге: подбирает фильтр методом наименьших квадратов
       по последним секундам. Моменты, когда говорит человек, почти не учитываются и подбор не сбивают.
    Режим звонка Android для этого не нужен: он делает звук глухим. */
-const B = 512, L = 160, LEAD = 48, RING = 32768, KEEP = 24000 * 32, M = 8192, SEE = 1024, FAR = 3400; // SEE, FAR — в отсчётах 4 кГц
+const B = 512, L = 160, LEAD = 48, RING = 32768, M = 8192, SEE = 1024, FAR = 3400; // SEE, FAR — в отсчётах 4 кГц
 const COS = new Float32Array(M / 2), SIN = new Float32Array(M / 2), REV = new Uint16Array(M);
 for (let i = 0; i < M / 2; i++) { COS[i] = Math.cos(2 * Math.PI * i / M); SIN[i] = Math.sin(2 * Math.PI * i / M); }
 for (let i = 0; i < M; i++) { let r = 0; for (let b = 0; b < 13; b++) r |= (i >> b & 1) << 12 - b; REV[i] = r; }
@@ -89,36 +89,119 @@ class Echo {
   }
   reset() { this.R.fill(0); this.p.fill(0); this.w.fill(0); this.n = 0; }
 }
-/* Сообщения: { new } — новый разговор, { off } — сдвиг часов динамика и микрофона, { at, a } — что пойдёт в динамик (24 кГц),
-   { t, pcm } — 0,1 с микрофона (16 кГц), t — номер первого отсчёта. В ответ { pcm, left }: чистый звук и доля оставшегося эха. */
+/* Пока звучит перевод, наружу не выходит ничего: телефон ни разу не должен услышать сам себя, иначе он переводит
+   собственные слова обратно. Звук копится здесь, и когда перевод отзвучал, Judge по всей записи решает,
+   говорил ли поверх него человек: сравнивает рисунок частот с тем, что играл динамик. Нашёл — отдаёт речь человека
+   одним куском, на месте своего голоса тишина. Сомневается — считает, что это динамик. */
+const NB = 18, EDGE = Array.from({ length: NB + 1 }, (_, i) => Math.round(8 * Math.pow(200 / 8, i / NB))), HANN = Float32Array.from({ length: B }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * (i + .5) / B));
+// громкость по полосам частот, 250–6250 Гц
+const sr = new Float32Array(B), si = new Float32Array(B);
+function bands(x) {
+  for (let i = 0; i < B; i++) { let r = 0; for (let k = 0; k < 9; k++) r |= (i >> k & 1) << 8 - k; sr[r] = x[i] * HANN[i]; si[r] = 0; }
+  for (let len = 2; len <= B; len <<= 1) { const h = len >> 1, st = M / len; for (let i = 0; i < B; i += len) for (let k = 0, w = 0; k < h; k++, w += st) { const c = COS[w], s = -SIN[w], a = i + k, b = a + h, p = sr[b] * c - si[b] * s, q = sr[b] * s + si[b] * c; sr[b] = sr[a] - p; si[b] = si[a] - q; sr[a] += p; si[a] += q; } }
+  const o = new Float32Array(NB); for (let b = 0; b < NB; b++) { let s = 0; for (let k = EDGE[b]; k < EDGE[b + 1]; k++) s += sr[k] * sr[k] + si[k] * si[k]; o[b] = s / (EDGE[b + 1] - EDGE[b]) / B; } return o;
+}
+const mid = (a, q = .5) => { a.sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(a.length * q))] : 0; };
+/* H — блоки по 32 мс: { m, e } полосы микрофона до и после вычитания; F(i) — полосы динамика в тот же момент, noise — шум вокруг.
+   Возвращает для каждого блока, насколько он похож на человека. */
+function Judge(H, F, noise, norm = null) {
+  const n = H.length, S = 34, ref = []; let sm = new Float32Array(NB);
+  // отзвук комнаты: полоса затихает не сразу
+  for (let i = -S; i < n; i++) { const f = F(i), o = new Float32Array(NB); for (let b = 0; b < NB; b++) o[b] = Math.max(f ? f[b] : 0, sm[b] * .45); ref.push(sm = o); }
+  const top = new Float32Array(NB); ref.forEach(f => { for (let b = 0; b < NB; b++) if (f[b] > top[b]) top[b] = f[b]; });
+  const lg = (v, b, t) => Math.log(v[b] + t), nz = b => noise[b] * 2 + 1e-9, ez = b => top[b] * 1e-3 + 1e-9;
+  const X = H.map(h => Float32Array.from(h.m, (_, b) => lg(h.m, b, nz(b)))), Y = ref.map(f => Float32Array.from(f, (_, b) => lg(f, b, ez(b))));
+  // на сколько блоков микрофон опаздывает: где рисунки совпали лучше всего
+  let best = -2, D = 0; const all = [];
+  for (let d = 0; d < S - 2; d++) {
+    let c = 0, xx = 1e-6, yy = 1e-6;
+    for (let b = 0; b < NB; b++) { let mx = 0, my = 0; for (let t = 0; t < n; t++) { mx += X[t][b]; my += Y[t + S - d][b]; } mx /= n; my /= n; for (let t = 0; t < n; t++) { const x = X[t][b] - mx, y = Y[t + S - d][b] - my; c += x * y; xx += x * x; yy += y * y; } }
+    c /= Math.sqrt(xx * yy); all.push(c); if (c > best) { best = c; D = d; }
+  }
+  const fm = (t, b) => { let v = 0; for (let k = D - 1; k <= D + 1; k++) { const f = ref[t + S - k]; if (f && f[b] > v) v = f[b]; } return v; };
+  // обычная доля динамика в каждой полосе: середина по всей записи
+  const hm = [], he = []; for (let b = 0; b < NB; b++) { const a = [], c = []; for (let t = 0; t < n; t++) { const f = fm(t, b); if (f > top[b] * .003) { a.push(H[t].m[b] / f); c.push(H[t].e[b] / f); } } hm.push(mid(a)); he.push(mid(c)); }
+  // чистый перевод без людей уже был: доля динамика не может вдруг вырасти, выросла — это человек
+  if (norm) for (let b = 0; b < NB; b++) { hm[b] = Math.min(hm[b], norm.hm[b] * 2.5); he[b] = Math.min(he[b], norm.he[b] * 2.5); }
+  const mx = new Float32Array(NB), my = new Float32Array(NB); for (let b = 0; b < NB; b++) { for (let t = 0; t < n; t++) { mx[b] += X[t][b] / n; my[b] += Y[t + S - D][b] / n; } }
+  const cxy = [], cxx = [], cyy = []; for (let t = 0; t < n; t++) { let c = 0, x2 = 0, y2 = 0; for (let b = 0; b < NB; b++) { const x = X[t][b] - mx[b], y = Y[t + S - D][b] - my[b]; c += x * y; x2 += x * x; y2 += y * y; } cxy.push(c); cxx.push(x2); cyy.push(y2); }
+  // телефон двигают в руке: все полосы сразу громче или тише. Общий сдвиг громкости считаем отдельно, рисунок от него не меняется
+  const lift = H.map((h, t) => { const a = []; for (let b = 0; b < NB; b++) { const f = fm(t, b) * hm[b]; if (f > noise[b] * 2 + 1e-9) a.push(Math.log((h.m[b] + 1e-9) / f)); } return a.length > 5 ? mid(a) : 0; });
+  const sum = (a, t, r) => { let s = 0; for (let k = Math.max(0, t - r); k <= Math.min(n - 1, t + r); k++) s += a[k]; return s; };
+  // то же совпадение рисунка, но в окне полсекунды и без оглядки на громкость
+  const near = t => {
+    const a = Math.max(0, t - 8), e = Math.min(n, t + 9); let c = 0, xx = 1e-6, yy = 1e-6;
+    for (let b = 0; b < NB; b++) { let u = 0, v = 0; for (let k = a; k < e; k++) { u += X[k][b]; v += Y[k + S - D][b]; } u /= e - a; v /= e - a; for (let k = a; k < e; k++) { const x = X[k][b] - u, y = Y[k + S - D][b] - v; c += x * y; xx += x * x; yy += y * y; } }
+    return c / Math.sqrt(xx * yy);
+  };
+  return { D, best, hm, he, score: H.map((h, t) => {
+    const g = Math.exp(Math.max(-2, Math.min(2.2, sum(lift, t, 6) / (Math.min(n - 1, t + 6) - Math.max(0, t - 6) + 1)))); let sg = 0;
+    let sm = 0, se = 0, xm = 0, xe = 0, pm = 0, pe = 0, qm = 0, qe = 0;
+    for (let b = 0; b < NB; b++) {
+      const f = fm(t, b), z = noise[b] * 4 + 1e-9, um = z + 3 * hm[b] * f, ue = z + 3 * he[b] * f;
+      if (h.m[b] > z + 3 * hm[b] * f * g) sg++;
+      if (h.m[b] > um) { sm++; xm += Math.min(3, Math.log(h.m[b] / um)); } if (h.e[b] > ue) { se++; xe += Math.min(3, Math.log(h.e[b] / ue)); }
+      pm += h.m[b]; qm += um; pe += h.e[b]; qe += ue;
+    }
+    return [sm / NB, se / NB, xm / NB, xe / NB, Math.max(-2, Math.min(3, Math.log(pm / qm))), Math.max(-2, Math.min(3, Math.log(pe / qe))), sum(cxy, t, 8) / Math.sqrt(sum(cxx, t, 8) * sum(cyy, t, 8) + 1e-6), sg / NB, near(t), best];
+  }) };
+}
+/* Решение по каждому блоку. Веса подобраны на тысяче озвучек со 180 придуманными телефонами: хрип, громкость, автоусиление,
+   телефон двигают в руке, скачки задержки, гулкая комната, рынок. Признаки берутся за миг, за 0,35 с и за секунду вокруг. */
+const WT = [.021, -.302, .265, -.072, -.058, .133, -.409, -.055, .073, -.062, -1.067, .245, -.013, -.024, .183, .078, -.161, -2.369, 1.625, 2.282, .135, 1.481, -.256, .488, -2.842, -2.156, -2.438, -.472, 2.869];
+function pick(v) {
+  const x = v.score, n = x.length, o = new Uint8Array(n), z = new Float32Array(n);
+  for (let t = 0; t < n; t++) { let s = WT[27] * v.best + WT[28]; [0, 5, 14].forEach((r, g) => { const a = Math.max(0, t - r), b = Math.min(n, t + r + 1); for (let f = 0; f < 9; f++) { let m = 0; for (let k = a; k < b; k++) m += x[k][f]; s += WT[g * 9 + f] * m / (b - a); } }); z[t] = s; }
+  for (let t = 0; t < n; t++) {
+    if (z[t] < 0) continue;
+    let e = t, sure = 0; while (e < n && z[e] >= 0) { if (z[e] >= 2) sure++; e++; }
+    // четверть секунды уверенной речи; в самом конце, где человек ещё говорит, хватит и меньше
+    if (sure >= (e === n ? 5 : 8)) o.fill(1, Math.max(0, t - 5), Math.min(n, e + 5));
+    t = e;
+  }
+  return o;
+}
+/* Сообщения: { new } — новый разговор, { pcm, ref } — 0,1 с микрофона и динамика (16 кГц).
+   В ответ { list } — готовые кадры или { hold } — звучит перевод, копим.
+   over — среди кадров есть сказанное поверх перевода, echo — как слышен динамик: совпадение рисунка и задержка. */
 function Desk(post) {
-  const ref = new Float32Array(KEEP), echo = new Echo(), m = new Float32Array(B), r = new Float32Array(B), out = new Int16Array(1600);
-  let off = null, last = -1, k = 0, n = 0;
-  // динамик 24 кГц, микрофон 16 кГц: сглаживающее окно, чтобы частоты не накладывались
-  const win = Array.from({ length: 2 }, (_, f) => Float32Array.from({ length: 24 }, (_, i) => { const t = i - 11 - f / 2, s = t * 2 / 3; return (s ? Math.sin(Math.PI * s) / (Math.PI * s) : 1) * 2 / 3 * (.5 + .5 * Math.cos(Math.PI * t / 12.5)); }));
+  const echo = new Echo(), m = new Float32Array(B), r = new Float32Array(B), out = new Int16Array(1600), FR = 4096, fr = new Array(FR);
+  let k = 0, n = 0, q = 0, lastRef = -1e9, held = null, quiet = [], noise = new Float32Array(NB), list = [], norm = null, tail = 34, over = false, info = null, mute = 0;
+  const put = e => { for (let j = 0; j < B; j++) { out[n++] = e ? Math.max(-1, Math.min(1, e[j])) * 32767 : 0; if (n === 1600) { n = 0; list.push(out.slice()); } } };
+  function release() {
+    const H = held, q0 = q - H.length; held = null;
+    const v = Judge(H, i => fr[(q0 + i + FR) % FR], noise, norm);
+    // перевод звучал, а в микрофоне было тихо: телефон себя не слышит (наушники), любая речь — человека
+    const sound = H.filter(h => { let c = 0; for (let b = 0; b < NB; b++) if (h.m[b] > noise[b] * 6 + 1e-9) c++; return c > 5; }).length;
+    if (sound < H.length * .08) { mute = Math.min(3, mute + 1); return; }
+    if (v.best > .5) mute = 0;
+    if (v.best > .5) { tail = Math.min(34, v.D + 12); info = { best: v.best, lag: Math.round(v.D * 32) }; }
+    // рисунок динамика в записи не нашёлся, хотя телефон себя слышит, — судить не по чему, молчим
+    const keep = v.best < .35 && !mute ? new Uint8Array(H.length) : pick(v);
+    if (keep.indexOf(1) < 0 && v.best > .7) norm = { hm: v.hm, he: v.he };
+    let i = keep.indexOf(1); if (i < 0) return;
+    over = i < lastRef - q0 + v.D - 3;
+    for (let gap = 0; i < H.length; i++) { gap = keep[i] ? 0 : gap + 1; if (gap <= 32) put(keep[i] ? H[i].a : null); }
+  }
   return d => {
-    if (d.new) { ref.fill(0); off = null; last = -1; k = n = 0; return; }
-    if (d.off !== undefined) { off = d.off; return; }
-    if (d.a) { for (let i = 0; i < d.a.length; i++) ref[(d.at + i) % KEEP] = d.a[i]; last = Math.max(last, d.at + d.a.length); return; }
-    if (off === null) return post({ pcm: d.pcm, left: 1 });
-    let sent = false;
+    if (d.new) { k = n = 0; lastRef = -1e9; held = norm = info = null; tail = 34; mute = 0; return; }
+    list = []; over = false;
     for (let i = 0; i < d.pcm.length; i++) {
-      m[k++] = d.pcm[i] / 32768;
+      m[k] = d.pcm[i] / 32768; r[k++] = d.ref ? d.ref[i] : 0;
       if (k < B) continue;
-      k = 0;
-      // что звучало в эти 32 мс
-      const s0 = Math.round(d.t + i + 1 - B + off * 16000);
-      for (let j = 0; j < B; j++) {
-        const t = (s0 + j) * 3, at = t >> 1, w = win[t & 1]; let v = 0;
-        if (at > 12 && at < last + 24) for (let h = 0; h < 24; h++) v += ref[(at - 11 + h) % KEEP] * w[h];
-        r[j] = v;
-      }
+      k = 0; let far = 0; for (let j = 0; j < B; j++) far += r[j] * r[j];
+      if (far > B * 1e-6) lastRef = q;
+      fr[q % FR] = far ? bands(r) : null; q++;
       if (echo.due) { echo.due = false; echo.find(); }
       const e = echo.run(m, r);
-      for (let j = 0; j < B; j++) { out[n++] = Math.max(-1, Math.min(1, e[j])) * 32767; if (n === 1600) { n = 0; sent = true; post({ pcm: out.slice(), left: echo.ed > 1e-3 ? echo.ef / echo.ed : 1 }); } }
+      if (q - lastRef <= tail) { (held = held || []).push({ a: Float32Array.from(e), m: bands(m), e: bands(e) }); if (held.length > 1800) held.shift(); continue; }
+      if (held) release();
+      quiet.push(bands(m)); if (quiet.length > 90) quiet.shift();
+      if (q % 8 === 0) for (let b = 0; b < NB; b++) noise[b] = mid(quiet.map(x => x[b]), .2);
+      put(e);
     }
-    if (!sent) post({}); // жив, но кадр ещё не набрался
+    post(held && !list.length ? { hold: true, echo: info } : { list, over, echo: info });
   };
 }
 if (typeof importScripts === "function") { const on = Desk(x => postMessage(x)); onmessage = e => on(e.data); }
-if (typeof module !== "undefined") module.exports = { Echo, Desk, B };
+if (typeof module !== "undefined") module.exports = { Echo, Desk, Judge, pick, B, NB };
