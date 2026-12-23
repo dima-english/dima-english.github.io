@@ -1,8 +1,8 @@
 /* Живой перевод без кнопок: Gemini Live Translate (gemini-4-live-translate) по WebSocket.
    Открыты два канала с одним и тем же звуком: один переводит всё на русский, второй — на язык собеседника.
    Канал молчит, если речь уже на его языке, поэтому кто говорит, определяется само.
-   Готовый перевод звучит, как только человек замолчал. Заговорили поверх перевода — телефон уступает,
-   дослушивает человека и потом договаривает (ear.js). */
+   Готовый перевод звучит, как только человек замолчал. Заговорили поверх перевода — телефон
+   слышит человека (ear.js, echo.js), а перевод спокойно договаривает: обрывать его нельзя, звук заикается. */
 const LIVE = (() => {
   const URL_ = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
   const MODEL = "models/gemini-4-live-translate";
@@ -23,7 +23,7 @@ const LIVE = (() => {
     try { cfg = Object.assign(cfg, JSON.parse(localStorage.getItem(CFG) || "{}")); } catch (e) {}
     const lanes = new Map(), vol = ctx.createGain(), LAG = Math.max(.03, Math.min(.2, ctx.baseLatency || 0)) * RATE;
     vol.gain.value = 0; vol.connect(ctx.destination);
-    let env = [], past = [], plan = [], end = 0, fadeAt = 0, on = false, who = null, dry = 0, clean = true;
+    let env = [], past = [], end = 0, fadeAt = 0, on = false, who = null, dry = 0, clean = true;
     const st = { chunks: 0, sec: 0, maxGap: 0, breaks: 0, phrases: 0, cut: 0 };
     const keep = () => { try { localStorage.setItem(CFG, JSON.stringify(cfg)); } catch (e) {} };
     const lane = id => { if (!lanes.has(id)) lanes.set(id, { q: [], have: 0, sil: 0, last: 0, first: 0, done: false, prev: 0, gap: false, loud: false }); return lanes.get(id); };
@@ -50,7 +50,7 @@ const LIVE = (() => {
       l.q.forEach(a => { for (let i = 0; i < a.length; i++) ch[k++] = a[i] * .92 / 32768; });
       // стык считаем в отсчётах, чтобы между кусками не было ни щели, ни щелчка
       for (let i = 0; i < have; i += 1200) { let m = 0; const e = Math.min(have, i + 1200); for (let x = i; x < e; x += 6) m += ch[x] * ch[x]; const v = [end + i, Math.sqrt(m / ((e - i) / 6))]; env.push(v); past.push(v); }
-      const n = ctx.createBufferSource(); n.buffer = buf; n.connect(vol); n.start(end / RATE); plan = plan.filter(x => x.at + x.a.length > ctx.currentTime * RATE - RATE); plan.push({ at: end, a: ch, n }); if (tap) tap.port.postMessage({ at: end, a: ch.slice() });
+      const n = ctx.createBufferSource(); n.buffer = buf; n.connect(vol); n.start(end / RATE); if (tap) tap({ at: end, a: ch.slice() });
       if (fresh) { g.setValueAtTime(0, end / RATE); g.linearRampToValueAtTime(1, (end + FADE) / RATE); }
       else g.cancelScheduledValues((fadeAt - 1) / RATE); // звук продолжается, затухание переносим дальше
       end += have; l.q = []; l.have = 0; fadeAt = Math.max(end - FADE, fadeAt);
@@ -87,16 +87,6 @@ const LIVE = (() => {
       },
       // собеседник передумал отвечать: то, что ещё не зазвучало, выбрасываем
       drop(id = "") { const l = lane(id); if (on && who === l) return false; l.q = []; l.have = 0; l.gap = l.done = false; return true; },
-      // человек заговорил поверх перевода: замолкаем сразу, недосказанное (с последним словом) договорим потом
-      hold() {
-        settle(); if (!on) return;
-        const t = ctx.currentTime, cut = Math.round((t - .35) * RATE), g = vol.gain, rest = []; let n = 0;
-        g.cancelScheduledValues(t); g.setTargetAtTime(0, t, .015);
-        plan.forEach(x => { try { x.n.stop(t + .1); } catch (e) {} const from = Math.max(0, cut - x.at); if (from < x.a.length) { const a = new Int16Array(x.a.length - from); for (let i = 0; i < a.length; i++) a[i] = x.a[from + i] * 32768 / .92; rest.push(a); n += a.length; } });
-        if (tap) tap.port.postMessage({ cut: Math.round((t + .1) * RATE) });
-        plan = []; on = false; dry = now(); end = 0; env = []; past = past.filter(x => x[0] < (t + .1) * RATE);
-        if (n > .95 * RATE) { who.q = rest.concat(who.q); who.have += n; }
-      },
       // самое громкое, что динамик сыграл за последние полсекунды с учётом задержки звука
       far() {
         const f = ctx.currentTime * RATE, from = f - (.5 + Math.min(.4, ctx.outputLatency || 0)) * RATE; let m = 0;
@@ -107,6 +97,8 @@ const LIVE = (() => {
       // реплика пришла целиком
       done(id = "") { lane(id).done = true; },
       has: () => !!any(),
+      // перевод уже звучал и запас кончился на полуслове: продолжение играем сразу, паузы не ждём
+      mid: () => { settle(); return !on && !!who && who.have > 0 && dry > 0 && now() - dry < 2500; },
       // громкость того, что звучит прямо сейчас
       level() { const f = ctx.currentTime * RATE; while (env.length && env[0][0] + 1200 <= f) env.shift(); return env.length && env[0][0] <= f ? env[0][1] : 0; },
       busy: () => { settle(); return on || (dry > 0 && now() - dry < (chat ? 500 : 150) + 1000 * Math.min(.4, ctx.outputLatency || 0)); },
@@ -119,6 +111,8 @@ const LIVE = (() => {
   const report = () => player && player.st.chunks ? { ...player.st, need: player.cfg.need, gap: player.cfg.gap, lost: lost / 10, ear: heardBy } : null;
   const b64 = pcm => btoa(String.fromCharCode.apply(null, new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength)));
   const SILENCE = b64(new Int16Array(1600));
+  // сколько раз динамику не хватило звука (Chrome считает сам, если умеет): это и есть заикание
+  const starve = ctx => { const p = ctx && (ctx.playbackStats || ctx.playoutStats); return p ? p.underrunEvents ?? p.fallbackFramesEvents ?? null : null; };
   let cur = null, heardBy = null; // каким был звук с микрофона в последнем разговоре
 
   /* Звуковая часть готовится один раз и заранее, а между разговорами спит:
@@ -127,15 +121,28 @@ const LIVE = (() => {
   function audio() {
     if (au && au.out.state !== "closed" && au.inp.state !== "closed") return au;
     const a = au = { out: new AudioContext({ sampleRate: RATE, latencyHint: "playback" }), inp: new AudioContext({ sampleRate: 16000 }) };
-    a.mod = a.inp.audioWorklet.addModule("mic.js"); a.mod.catch(() => {});
+    a.mod = a.inp.audioWorklet.addModule("mic.js"); a.mod.catch(() => {}); desk({ new: true });
     return a;
+  }
+  /* Вычитание своего голоса считает отдельный поток. Если он не запустился или отстал больше чем на секунду,
+     работаем без него: перевод важнее. */
+  let wk = null, wkDead = false, wait = 0, deskOut = null;
+  function desk(d) {
+    if (wkDead) return false;
+    if (!wk) {
+      try { wk = new Worker("echo.js"); } catch (e) { wkDead = true; return false; }
+      wk.onmessage = e => { wait = 0; if (deskOut) deskOut(e.data); };
+      wk.onerror = e => { wkDead = true; oops("Звук", "вычитание эха: " + (e.message || "не запустилось")); };
+    }
+    if (d.pcm && ++wait > 12) { wkDead = true; oops("Звук", "вычитание эха не успевает, выключено"); return false; }
+    wk.postMessage(d); return true;
   }
   function dropAudio() { const a = au; au = null; if (a) [a.inp, a.out].forEach(x => { if (x.state !== "closed") x.close().catch(() => {}); }); }
 
   /* voice: имя готового голоса; без него Gemini подражает голосу говорящего.
      o: { key, voice, sides: [{ id, code, hint }], onState(name, text), onIn(id, text), onOut(id, text) }
      chat: true — не перевод, а разговор: один канал, hint — функция, first — чем начать, ещё onTurn() и onCut() */
-  // echoCancellation выключен намеренно: с ним Android играет звук как в телефонном звонке, глухо. Эхо вычитаем сами (mic.js)
+  // echoCancellation выключен намеренно: с ним Android играет звук как в телефонном звонке, глухо. Эхо вычитаем сами (echo.js)
   async function start(o) {
     stop();
     const me = cur = { o, chans: [], floor: 0.01, voiceAt: 0, wordAt: 0, ear: o.chat ? null : EAR.make(), heldAt: 0, lastUse: Date.now(), state: "" };
@@ -152,9 +159,10 @@ const LIVE = (() => {
       await a.mod;
       if (cur !== me) return;
       const src = me.inp.createMediaStreamSource(stream), node = me.node = new AudioWorkletNode(me.inp, "mic"), mute = me.inp.createGain();
-      me.play = player = Player(me.out, Date.now, !!o.chat, o.chat ? null : node); lost = 0;
+      me.play = player = Player(me.out, Date.now, !!o.chat, o.chat ? null : desk); lost = 0; me.starve = starve(me.out) || 0;
       mute.gain.value = 0; src.connect(node); node.connect(mute); mute.connect(me.inp.destination);
-      node.port.onmessage = e => { me.left = e.data.left; mic(me, e.data.pcm); };
+      if (!o.chat) { wait = 0; desk({ new: true }); deskOut = d => { if (d.pcm) { me.left = d.left; mic(me, d.pcm); } }; }
+      node.port.onmessage = e => { if (o.chat || !desk(e.data)) mic(me, e.data.pcm); };
       me.nodes = [src, node, mute];
       stream.getAudioTracks()[0].onended = () => { if (cur === me) end(me, "Микрофон отключился"); };
       o.sides.forEach(s => { const c = { s, wait: [], ready: false, tries: 0 }; me.chans.push(c); open(me, c); });
@@ -255,7 +263,7 @@ const LIVE = (() => {
   const feed = (me, data) => me.chans.forEach(c => { if (c.ready) send(c, data); else { c.wait.push(data); if (c.wait.length > 50) c.wait.shift(); } });
   function listen(me, pcm) {
     const now = Date.now(), r = me.ear.hear(pcm, { now, on: me.play.on(), far: me.play.far(), block: VOX.on() || phone() });
-    if (r.barge) { me.play.hold(); me.barges = (me.barges || 0) + 1; }
+    if (r.barge) me.barges = (me.barges || 0) + 1; // заговорили поверх перевода: слушаем, а перевод спокойно договаривает
     me.level = r.level; if (r.human) me.voiceAt = now;
     r.frames.forEach(f => feed(me, f ? b64(f) : SILENCE));
     if (r.start) me.o.onEar("hear", r.u);
@@ -288,7 +296,7 @@ const LIVE = (() => {
     // перевод: начинаем, когда человек замолчал. Мысль закончена — ждём меньше, оборвана на полуслове — дольше.
     // В шуме тишины не бывает: там верим переводчику — новых слов нет, значит, фраза кончилась
     const quiet = now - me.voiceAt, model = now - Math.max(me.wordAt, me.soundAt || 0);
-    me.play.tick(me.play.on() || !VOX.on() && !phone() && (!me.o.sure || me.o.sure()) && (quiet >= (/[.!?…。！？]["»)]?$/.test(me.tail || "") ? 450 : 850) || model >= 1400 || now - me.heldAt >= HOLD));
+    me.play.tick(me.play.on() || me.play.mid() || !VOX.on() && !phone() && (!me.o.sure || me.o.sure()) && (quiet >= (/[.!?…。！？]["»)]?$/.test(me.tail || "") ? 450 : 850) || model >= 1400 || now - me.heldAt >= HOLD));
   }
   // часы динамика и микрофона идут отдельно: находим сдвиг между ними, чтобы вычитать перевод точно по времени
   function clock(me) {
@@ -296,7 +304,7 @@ const LIVE = (() => {
     const p = performance.now() / 1000, c = me.ck = me.ck || []; c.push([me.out.currentTime - p, me.inp.currentTime - p]); if (c.length > 100) c.shift();
     if (c.length < 20) return;
     const off = Math.max(...c.map(x => x[0])) - Math.max(...c.map(x => x[1]));
-    if (me.off === undefined || Math.abs(off - me.off) > .02 && !talking(me) && !me.play.has()) { me.off = off; me.node.port.postMessage({ off }); }
+    if (me.off === undefined || Math.abs(off - me.off) > .02 && !talking(me) && !me.play.has()) { me.off = off; desk({ off }); }
   }
   function tick(me) {
     if (cur !== me) return;
@@ -312,7 +320,7 @@ const LIVE = (() => {
   function end(me, text) { if (text) oops(name(me), text); stop(); me.o.onState("off", text); }
   function stop() {
     const me = cur; if (!me) return;
-    cur = null; clearInterval(me.timer); if (me.ear) heardBy = { ...me.ear.state(), barges: me.barges || 0 };
+    cur = null; clearInterval(me.timer); if (me.ear) { const n = starve(me.out); heardBy = { ...me.ear.state(), barges: me.barges || 0, starve: n === null ? null : n - (me.starve || 0), echoOff: wkDead }; }
     me.chans.forEach(c => { [c.ws, c.old].forEach(w => { try { if (w) w.close(1000); } catch (e) {} }); });
     if (me.stream) me.stream.getTracks().forEach(t => t.stop());
     (me.nodes || []).forEach(n => n.disconnect());

@@ -168,6 +168,9 @@ const TALK = (() => {
       try {
         await stream(model, item, t => {
           const o = parse(t); if (!mine()) return;
+          // на записи свой же перевод из динамика: ни показывать, ни переводить его не нужно
+          if (heardIt && o.heard && o.heard.full && lv && parrot(lv, o.heard.t)) item.own = true;
+          if (item.own || heardIt && !item.from && !(o.heard && o.heard.full)) return;
           if (heardIt && o.lang && o.lang.full && o.lang.t !== "none" && !item.from) { item.from = o.lang.t === "ru" ? "ru" : item.lang; add(item); }
           if (heardIt && !item.from) return;
           if (heardIt && o.lang && o.lang.full && o.lang.t !== "none") item.from = o.lang.t === "ru" ? "ru" : item.lang;
@@ -315,7 +318,7 @@ const TALK = (() => {
       if (save.off) return;
       delete item.audio; if (me.save === save && !item.tr) me.save = null;
       if (item.tr) { me.empty = 0; me.said = { tr: item.tr, at: Date.now() }; me.stat.saved++; mark(me, ""); return; }
-      remove(item); me.empty++;
+      remove(item); if (item.own) return mark(me, ""); me.empty++;
       if (lv === me && (words || u.loud > 5 && u.n > 7)) { me.stat.lost++; mark(me, "miss"); miss(true); } else mark(me, "");
     });
   }
@@ -898,7 +901,7 @@ const TALK = (() => {
   function soundReport() {
     const x = LIVE.report(); if (!x) return "";
     const f = n => n.toFixed(1).replace(".", ",") + " с";
-    return `<details class="card"><summary>Проверка звука</summary><p class="muted">Последний разговор: фраз ${x.phrases}, голоса ${f(x.sec)}. Прерывался: ${x.breaks} раз. Самая долгая задержка сети: ${f(x.maxGap)}. Запас: ${f(x.need)}, ожидание ${f(x.gap)}. Убрано тишины: ${f(x.cut)}. Не дошло с микрофона: ${f(x.lost)}.${last ? ` Услышано фраз: ${last.said}, запасной перевод выручил: ${last.saved}, не разобрано: ${last.lost}.` : ""}${x.ear ? ` Шум вокруг: ${(x.ear.floor * 1000).toFixed(1)}, усиление голоса: ${x.ear.gain.toFixed(1)}, свой голос слышен: ${(x.ear.coup * 100).toFixed(0)}%, уступал собеседнику: ${x.ear.barges}.` : ""}</p></details>`;
+    return `<details class="card"><summary>Проверка звука</summary><p class="muted">Последний разговор: фраз ${x.phrases}, голоса ${f(x.sec)}. Прерывался: ${x.breaks} раз. Самая долгая задержка сети: ${f(x.maxGap)}. Запас: ${f(x.need)}, ожидание ${f(x.gap)}. Убрано тишины: ${f(x.cut)}. Не дошло с микрофона: ${f(x.lost)}.${last ? ` Услышано фраз: ${last.said}, запасной перевод выручил: ${last.saved}, не разобрано: ${last.lost}.` : ""}${x.ear ? ` Шум вокруг: ${(x.ear.floor * 1000).toFixed(1)}, усиление голоса: ${x.ear.gain.toFixed(1)}, свой голос слышен: ${(x.ear.coup * 100).toFixed(0)}%, говорили поверх: ${x.ear.barges}.${x.ear.starve === null ? "" : ` Динамик заикался: ${x.ear.starve} раз.`}${x.ear.echoOff ? " Вычитание своего голоса выключено: телефон не успевает." : ""}` : ""}</p></details>`;
   }
   function setPage(box) {
     const vs = voices(opt.lang);
