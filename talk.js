@@ -1060,5 +1060,7 @@ const TALK = (() => {
   const phrases = () => { init(); gather(opt.lang); const { old, fresh, n } = phrPlan(); return { n, ex: n ? (fresh[0] || old[0])[1].ru : "" }; };
   const openPhr = () => { want = "phr"; go("talk"); };
   const openRole = () => { want = "role"; go("talk"); };
-  return { on, view, stop, phrases, openPhr, openRole, LANGS, speak: (...a) => { init(); speak(...a); }, lang: () => { init(); return opt.lang; }, hasVoice: l => voices(l).length > 0 };
+  // сколько экранов до «Учёбы» — для системной кнопки «Назад»
+  const depth = () => page === "talk" ? 1 : page === "role" ? 1 + ROLE.depth() : U ? 3 : 2;
+  return { on, view, stop, depth, phrases, openPhr, openRole, LANGS, speak: (...a) => { init(); speak(...a); }, lang: () => { init(); return opt.lang; }, hasVoice: l => voices(l).length > 0 };
 })();

@@ -32,7 +32,7 @@ const PLAY = (() => {
 
   function frame(html, back) {
     run++;
-    $("#app").innerHTML = `<div class="pl ${pack ? "pl-" + pack.id : ""}"><button class="pl-back" id="plBack">${ICON("back")}${back.t}</button>${html}</div>`;
+    $("#app").innerHTML = `<div class="pl ${pack ? "pl-" + pack.id : ""}"><button class="pl-back" id="plBack" data-n="${back.n}">${ICON("back")}${back.t}</button>${html}</div>`;
     $("#plBack").onclick = () => { TALK.stop(); back.go(); };
     scrollTo(0, 0);
   }
@@ -45,14 +45,14 @@ const PLAY = (() => {
     frame(`<h2 class="p-h">Слова с картинками</h2>${langSeg()}<div class="pl-groups">${ALL.map(p => {
       const n = p.themes.reduce((a, t) => a + t.words.length, 0), d = p.themes.reduce((a, t) => a + known(p, t), 0);
       return `<button class="pl-g g-${p.id}" data-g="${p.id}"><span>${p.icon}</span><b>${p.group}</b><small>${p.age}</small><small>${d} из ${n}</small></button>`;
-    }).join("")}</div>${noVoice()}`, { t: "К курсу", go: () => go("home") });
+    }).join("")}</div>${noVoice()}`, { n: 1, t: "К курсу", go: () => go("home") });
     bindLang(groups);
     $$("[data-g]").forEach(b => b.onclick = () => { pack = ALL.find(p => p.id === b.dataset.g); themes(); });
   }
   function themes() {
     theme = null;
     frame(`<h2 class="p-h">${pack.icon} ${pack.group}</h2>${langSeg()}${pack.themes.map((t, i) => `<button class="pl-t" data-t="${i}"><span class="pl-pics">${t.words.slice(0, 3).map(x => x.pic).join("")}</span><b>${t.title}</b><small>${known(pack, t)} из ${t.words.length}</small></button>`).join("")}${noVoice()}`,
-      { t: "Группы", go: groups });
+      { n: 2, t: "Группы", go: groups });
     bindLang(themes);
     $$("[data-t]").forEach(b => b.onclick = () => { theme = pack.themes[+b.dataset.t]; cards(); });
   }
@@ -60,7 +60,7 @@ const PLAY = (() => {
   function cards() {
     const little = pack.id === "k1";
     frame(`<h2 class="p-h">${theme.title}</h2><div class="pl-cards">${theme.words.map((x, i) => `<button class="pl-c" data-c="${i}"><span>${x.pic}</span><b>${esc(word(x))}</b>${rom(x) ? `<i>${esc(rom(x))}</i>` : ""}${little ? "" : `<small>${esc(x.ru)}</small>`}</button>`).join("")}</div>
-      <div class="pl-foot"><button class="btn primary big" id="plGo">${pack.pics ? "Послушай и найди" : "Вспомнить вслух"}</button></div>`, { t: "Темы", go: themes });
+      <div class="pl-foot"><button class="btn primary big" id="plGo">${pack.pics ? "Послушай и найди" : "Вспомнить вслух"}</button></div>`, { n: 3, t: "Темы", go: themes });
     $$("[data-c]").forEach(b => b.onclick = () => { speak(theme.words[+b.dataset.c]); b.classList.remove("hop"); void b.offsetWidth; b.classList.add("hop"); });
     $("#plGo").onclick = () => pack.pics ? find(deck(pack, theme), 0) : recall(deck(pack, theme), 0, 0);
   }
@@ -70,7 +70,7 @@ const PLAY = (() => {
     const opts = shuffle([x, ...pick(theme.words.filter(y => y !== x), n - 1)]);
     frame(`<div class="pl-dots">${list.map((_, j) => `<i class="${j < i ? "on" : ""}"></i>`).join("")}</div>
       <div class="pl-ask"><button class="round pl-ear" id="plEar" aria-label="Послушать ещё раз">${ICON("sound")}</button>${pack.id === "k1" ? "" : `<b>${esc(word(x))}</b>${rom(x) ? `<i>${esc(rom(x))}</i>` : ""}`}</div>
-      <div class="pl-cards two">${opts.map((o, j) => `<button class="pl-c big" data-o="${j}" aria-label="${esc(o.ru)}"><span>${o.pic}</span></button>`).join("")}</div>`, { t: "Хватит", go: cards });
+      <div class="pl-cards two">${opts.map((o, j) => `<button class="pl-c big" data-o="${j}" aria-label="${esc(o.ru)}"><span>${o.pic}</span></button>`).join("")}</div>`, { n: 4, t: "Хватит", go: cards });
     const my = run; let clean = true, over = false;
     speak(x); $("#plEar").onclick = () => speak(x, true);
     $$("[data-o]").forEach(b => b.onclick = () => {
@@ -86,14 +86,14 @@ const PLAY = (() => {
     frame(`<div class="pl-dots">${list.map((_, j) => `<i class="${j < i ? "on" : ""}"></i>`).join("")}</div>
       <div class="card center pl-r"><span>${x.pic}</span><h2>${esc(x.ru)}</h2><p class="muted" id="plHint">Скажите вслух: ${TALK.LANGS[lang()].name.toLowerCase()}</p>
       <div id="plAns" hidden><b>${esc(word(x))}</b>${rom(x) ? `<i>${esc(rom(x))}</i>` : ""}<button class="round" id="plEar" aria-label="Слушать">${ICON("sound")}</button></div></div>
-      <button class="btn primary big" id="plShow">Проверить себя</button><div class="pl-two" id="plRate" hidden><button class="btn" data-r="0">Ещё раз</button><button class="btn primary" data-r="1">Помню</button></div>`, { t: "Хватит", go: cards });
+      <button class="btn primary big" id="plShow">Проверить себя</button><div class="pl-two" id="plRate" hidden><button class="btn" data-r="0">Ещё раз</button><button class="btn primary" data-r="1">Помню</button></div>`, { n: 4, t: "Хватит", go: cards });
     $("#plEar").onclick = () => speak(x, true);
     $("#plShow").onclick = () => { $("#plShow").hidden = $("#plHint").hidden = true; $("#plAns").hidden = $("#plRate").hidden = false; speak(x); };
     $$("[data-r]").forEach(b => b.onclick = () => { const y = b.dataset.r === "1"; mark(pack, x, y); recall(list, i + 1, ok + (y ? 1 : 0)); });
   }
   function done(ok, total) {
     frame(`<div class="card center pl-r"><span class="hop">${ART.topic("🏆")}</span><h2>${pack.pics ? "Молодец!" : "Закончили"}</h2>${total ? `<p class="muted">Вспомнили сами: ${ok} из ${total}</p>` : ""}</div>
-      <button class="btn primary big" id="plMore">Ещё раз</button><button class="btn" id="plTh">Другая тема</button>`, { t: "Темы", go: themes });
+      <button class="btn primary big" id="plMore">Ещё раз</button><button class="btn" id="plTh">Другая тема</button>`, { n: 3, t: "Темы", go: themes });
     $("#plMore").onclick = () => pack.pics ? find(deck(pack, theme), 0) : recall(deck(pack, theme), 0, 0);
     $("#plTh").onclick = themes;
   }

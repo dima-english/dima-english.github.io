@@ -15,7 +15,7 @@
   --gold: #8A4B00;
   --text: #23332B;
   --text-2: #5F6A5C;
-  --text-3: #737A69;
+  --text-3: #646B5A;
   --r: 28px;
   --r-sm: 16px;
   --me: #C9DDB4;
@@ -948,7 +948,6 @@ details .btn { margin-top: 12px; }
 .act-home, .inst-home, .rem-home { padding: 14px 16px 14px 24px; }
 .act-home { background: #DDE9CB; } .inst-home { background: #FBEEDB; } .rem-home { background: #FBE3D3; }
 .act-home small, .inst-home small, .rem-home small { display: block; margin-top: 4px; font-size: 14px; font-weight: 400; color: var(--text-2); }
-.act-l { margin-left: 18px; }
 
 /* роль в истории */
 .act-p { font-size: 17px; line-height: 1.45; color: var(--text-2); }
@@ -981,3 +980,45 @@ details .btn { margin-top: 12px; }
 .act-end .btn { width: 100%; }
 .act-end .btn + .btn { margin-top: 10px; }
 @media (max-height: 700px) { .lg-wrap.hi > .muted { margin-top: 10px; font-size: 16px; } }
+
+/* логотип на первом экране: справа от названия */
+.lg-mark { float: right; width: 76px; height: 76px; margin: 0 0 8px 12px; }
+.hi .lg-mark { margin: 0 0 14px -4px; }
+
+/* ===== удобство для пальца: цели от 44, текст от 13, нижние кнопки над клавиатурой ===== */
+.player, .modal, .login { padding-bottom: var(--kb, 0px); }
+/* места над клавиатурой мало: остаются вопрос, поле и кнопка */
+.kb-on .p-tag, .kb-on .t-type .kicker { display: none; }
+.kb-on .p-body { padding-top: 4px; padding-bottom: 8px; }
+.kb-on .t-type .q-ru { margin-top: 10px; }
+.kb-on .t-type .type-in { margin-top: 12px; }
+.kb-on .p-foot { padding-bottom: 10px; }
+.p-x { width: 48px; height: 48px; }
+.link { display: inline-flex; align-items: center; min-height: 48px; padding: 6px 2px; font-size: 15px; }
+.link[hidden] { display: none; }
+.who-pin { display: flex; justify-content: center; }
+.p-tag, .num, .st-tx i, .sh-n.dim, .wd, .trophies .vs, .pday-h small, .stats3 div { font-size: 13px; }
+.tabs button { font-size: 13px; }
+.tile { min-width: 48px; min-height: 48px; }
+.sh-a { min-height: 44px; padding: 6px 0; margin-top: 0; }
+.st-line .round { margin-left: 8px; }
+.u-more { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; padding: 4px 12px 20px; }
+.u-more .btn { padding: 12px 8px; text-decoration: none; }
+.set .tg { min-height: 48px; }
+.set input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: -4px 0; background: linear-gradient(var(--border-2), var(--border-2)) center / 100% 6px no-repeat; border-radius: 3px; }
+.set input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; box-shadow: 0 1px 5px rgba(30, 50, 40, .3); }
+.set input[type=range]::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; }
+#bReset { margin-top: 18px; }
+/* подсказка в уроке не ложится на разбор ответа */
+.in-player .toast { bottom: auto; top: calc(var(--safe-t) + 12px); left: calc(50% + 28px); max-width: calc(100vw - 90px); }
+#hintBtn { margin-top: 8px; }
+.act-home small { color: #56614F; }
+/* на высоком экране ответы опускаются к большому пальцу */
+.p-body { --air: 0px; }
+@supports (height: 100dvh) { .p-body { --air: clamp(0px, calc(100dvh - 720px), 140px); } }
+.p-body:not(.t-type) > .q-en, .p-body:not(.t-type) > .q-ru, .p-body > .gap-q, .p-body > .listen { margin-top: calc(22px + var(--air) * .3); }
+.p-body > .opts { margin-top: calc(26px + var(--air) * .2); }
+.p-body > .chips { margin-top: calc(30px + var(--air) * .9); }
+.p-body > .match { margin-top: calc(22px + var(--air) * .6); }
+.p-body > .mic { margin-top: calc(28px + var(--air) * .7); }
+.p-body > .tiles-bank { margin-top: calc(22px + var(--air) * .35); }

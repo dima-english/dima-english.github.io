@@ -480,6 +480,7 @@ function bindStory(root) {
 
 function renderStep() {
   const st = P.steps[P.i], body = $("#pBody");
+  body.className = "p-body t-" + st.type;
   keepPart();
   P.answered = false; P.sel = null; P.ans = []; P.miss = 0;
   $("#sheet").className = "sheet"; $("#sheet").innerHTML = "";
@@ -544,7 +545,7 @@ function renderStep() {
     }
     case "speak":
       h = `<div class="kicker">Скажите вслух</div><div class="q-en">${esc(it.en)}</div><div class="gap-ru">${esc(it.ru)}</div>${audioBtns(it.en)}
-        <button class="mic" id="mic">${ICON("mic")}</button><div class="mic-out" id="micOut">Нажмите на микрофон и произнесите фразу</div>`;
+        <button class="mic" id="mic" aria-label="Говорить">${ICON("mic")}</button><div class="mic-out" id="micOut">Нажмите на микрофон и произнесите фразу</div>`;
       setGo("Пропустить", true); break;
   }
   if (P.mode === "check") h += `<button class="btn dunno" id="dunno">Не знаю</button>`;
@@ -967,7 +968,7 @@ function unitCard(u) {
     ${open ? `<div class="les-list">${u.lessons.map(l => {
       const st = isDone(l.id) ? "done" : unlocked(l) ? "avail" : "lock";
       return `<button class="les ${st}" data-l="${l.id}"><span class="les-ic">${st === "done" ? ICON("check") : st === "avail" ? ICON("next") : ""}</span><span>${esc(l.title)}</span>${isDone(l.id) && S.done[l.id].skip ? "<small>знаете</small>" : isDone(l.id) && S.done[l.id].best != null ? `<small>${S.done[l.id].best}%</small>` : ""}</button>`;
-    }).join("")}</div>${u.theory ? `<button class="link cheat" data-u="${u.id}">Шпаргалка по теме</button>` : ""}${ACT.can(u) ? `<button class="link act-l" data-u="${u.id}">Сыграть роль</button>` : ""}` : ""}
+    }).join("")}</div><div class="u-more">${u.theory ? `<button class="btn cheat" data-u="${u.id}">Шпаргалка</button>` : ""}${ACT.can(u) ? `<button class="btn act-l" data-u="${u.id}">Сыграть роль</button>` : ""}</div>` : ""}
   </div>`;
 }
 
@@ -1205,7 +1206,7 @@ function drawLogin() {
   if (LG.step === "who") {
     // Дима и Аня видны там, где уже занимались; новому человеку их карточки ни к чему
     const list = Object.keys(PEOPLE).filter(k => PEOPLE[k].own || LG.pinned || lsGet("a1_course_v1:" + k)), neu = !list.length;
-    box.innerHTML = `<div class="lg-land">${ART.tall()}</div><div class="lg-wrap${neu ? " hi" : ""}"><h1>Английский с нуля до A1</h1><p class="muted">${neu ? "Два коротких урока в день. Примерно через четыре месяца вы сможете объясниться в\u00a0магазине, в\u00a0кафе и в\u00a0дороге." : "Кто сейчас занимается?"}</p>
+    box.innerHTML = `<div class="lg-land">${ART.tall()}</div><div class="lg-wrap${neu ? " hi" : ""}"><img class="lg-mark" src="icon.svg" width="76" height="76" alt=""><h1>Английский с нуля до A1</h1><p class="muted">${neu ? "Два коротких урока в день. Примерно через четыре месяца вы сможете объясниться в\u00a0магазине, в\u00a0кафе и в\u00a0дороге." : "Кто сейчас занимается?"}</p>
       ${LG.note ? `<div class="lg-note">${esc(LG.note)}</div>` : ""}
       ${neu ? `<div class="hi-go"><button class="btn sun big" id="whoNew">Начать</button><p>Бесплатно и без регистрации</p></div>`
         : `<div class="who">${list.map(k => `<button class="who-b" data-who="${k}"><span>${ART.face(k)}</span>${PEOPLE[k].name}</button>`).join("")}
@@ -1220,7 +1221,7 @@ function drawLogin() {
   }
   if (LG.step === "inst") {
     const g = PWA.gate();
-    box.innerHTML = `<div class="lg-wrap nw"><button class="p-x lg-back" id="lgBack">‹</button><h1>${g.title}</h1>${g.html}
+    box.innerHTML = `<div class="lg-wrap nw"><button class="p-x lg-back" id="lgBack" aria-label="Назад">‹</button><h1>${g.title}</h1>${g.html}
       <button class="btn nw-here" id="instSkip">Продолжить здесь</button></div>`;
     g.bind(box);
     $("#lgBack").onclick = () => { LG = { step: "who" }; drawLogin(); };
@@ -1228,7 +1229,7 @@ function drawLogin() {
     return;
   }
   if (LG.step === "new") {
-    box.innerHTML = `<div class="lg-wrap nw"><button class="p-x lg-back" id="lgBack">‹</button>
+    box.innerHTML = `<div class="lg-wrap nw"><button class="p-x lg-back" id="lgBack" aria-label="Назад">‹</button>
       <h1>Новый профиль</h1>
       <label for="nwName">Как вас зовут?</label><input id="nwName" class="type-in" maxlength="20" value="${esc(LG.name || "")}" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="Имя">
       <p class="nw-q">Кто пойдёт к вершине?</p>
@@ -1247,7 +1248,7 @@ function drawLogin() {
     return;
   }
   if (LG.step === "from") {
-    box.innerHTML = `<div class="lg-wrap nw"><button class="p-x lg-back" id="lgBack">‹</button>
+    box.innerHTML = `<div class="lg-wrap nw"><button class="p-x lg-back" id="lgBack" aria-label="Назад">‹</button>
       <h1>${LG.name}, с\u00a0чего начнём?</h1>
       <button class="nw-from" data-lv="0"><b>С самого начала</b><small>Английского почти не знаю</small></button>
       <button class="nw-from" data-lv="1"><b>С моего уровня</b><small>Что-то помню. Короткая проверка на 3 минуты найдёт мою тему</small></button></div>`;
@@ -1263,7 +1264,7 @@ function drawLogin() {
     return;
   }
   const titles = { pin: "Введите PIN", create: "Придумайте PIN", confirm: "Повторите PIN", wait: "Проверяю…" };
-  box.innerHTML = `<div class="lg-wrap"><button class="p-x lg-back" id="lgBack">‹</button>
+  box.innerHTML = `<div class="lg-wrap"><button class="p-x lg-back" id="lgBack" aria-label="Назад">‹</button>
     <div class="lg-av">${ART.face(LG.who)}</div><h2>${PEOPLE[LG.who].name}</h2>
     <p class="lg-t">${titles[LG.step]}</p>
     ${LG.step === "create" ? `<p class="muted small center">4 цифры. Его будете знать только вы — запомните или запишите.</p>` : ""}
@@ -1339,6 +1340,51 @@ function modal(html) {
 }
 let toastT;
 function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove("show"), 2200); }
+
+/* ========== системная «Назад» ========== */
+// В истории браузера столько записей, сколько экранов открыто поверх «Учёбы».
+// «Назад» закрывает верхний, а из приложения выходит только с «Учёбы».
+const BACK = { at: (history.state && history.state.a1) || 0, own: 0 };
+const INNER = { dict: 1, race: 1 }; // открываются из профиля и возвращаются в него
+function depth() {
+  const m = $("#modal").hidden ? 0 : 1;
+  if (!$("#login").hidden) return m + (!LG || LG.step === "who" ? 0 : LG.step === "from" ? 2 : 1);
+  if (!S || !ME) return m;
+  const t = S.tab, pl = $("#plBack");
+  return m + ($("#player").hidden ? 0 : 1)
+    + (t === "home" ? (allUnits ? 1 : 0) : t === "talk" ? TALK.depth() : t === "play" ? (pl ? +pl.dataset.n : 1) : INNER[t] ? 2 : 1);
+}
+function closeTop() {
+  const tap = q => { const b = $(q); if (b) b.click(); };
+  if (!$("#modal").hidden) return tap("#mClose");
+  if (!$("#login").hidden) return tap("#lgBack");
+  if (!$("#player").hidden) return tap("#pClose");
+  if (S.tab === "talk" && $("#tkB")) return tap("#tkB");
+  if (S.tab === "play" && $("#plBack")) return tap("#plBack");
+  if (S.tab === "home") { allUnits = false; homeView(); return scrollTo(0, 0); }
+  glide(INNER[S.tab] ? "me" : "home");
+}
+function backSync() {
+  if (Date.now() - BACK.own < 1000) return;
+  const d = depth();
+  if (d < BACK.at) { BACK.own = Date.now(); history.go(d - BACK.at); }
+  else while (BACK.at < d) history.pushState({ a1: ++BACK.at }, "");
+}
+addEventListener("popstate", e => {
+  BACK.at = (e.state && e.state.a1) || 0;
+  if (BACK.own) { BACK.own = 0; return backSync(); }
+  if (depth() > BACK.at) closeTop();
+  setTimeout(backSync, 250);
+});
+document.addEventListener("click", () => setTimeout(backSync, 250), true);
+
+/* ========== клавиатура ========== */
+// она ложится поверх страницы и закрывает кнопку «Проверить» — поднимаем низ экрана ровно на её высоту
+if (window.visualViewport) visualViewport.addEventListener("resize", () => {
+  const v = visualViewport, kb = v.scale > 1.05 ? 0 : Math.round(innerHeight - v.height - v.offsetTop);
+  document.documentElement.style.setProperty("--kb", (kb > 120 ? kb : 0) + "px");
+  document.documentElement.classList.toggle("kb-on", kb > 120);
+});
 
 /* ========== global events ========== */
 document.addEventListener("click", e => {

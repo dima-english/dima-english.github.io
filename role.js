@@ -241,6 +241,7 @@ ${script(me)}
     page(b, c) { box = b; ctx = c; view ? scene() : list(); },
     // «назад»: из разговора — в разбор, из сцены — к списку, из списка — наружу
     back() { if (C) { finish(); return true; } if (view) { view = null; ctx.title(""); list(); return true; } return false; },
+    depth: () => C ? 2 : view ? 1 : 0,
     stop() { const me = C; C = null; if (me) LIVE.stop(); view = null; },
     SCENES
   };
