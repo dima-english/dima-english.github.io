@@ -37,7 +37,7 @@ const PLAY = (() => {
     scrollTo(0, 0);
   }
   const langSeg = () => `<div class="seg pl-lang">${Object.entries(TALK.LANGS).map(([k, l]) => `<button data-pl="${k}" class="${k === lang() ? "on" : ""}">${l.name}</button>`).join("")}</div>`;
-  const noVoice = () => TALK.hasVoice(lang()) ? "" : `<p class="muted small">Голос для этого языка в телефоне не найден. Его можно установить в настройках Android: «Синтез речи».</p>`;
+  const noVoice = () => VOX.has(lang()) || TALK.hasVoice(lang()) ? "" : `<p class="muted small">Голос для этого языка в телефоне не найден. Его можно установить в настройках Android: «Синтез речи».</p>`;
   const bindLang = again => $$("[data-pl]").forEach(b => b.onclick = () => { st().lang = b.dataset.pl; save(); again(); });
 
   function groups() {

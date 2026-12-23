@@ -1,6 +1,7 @@
 /* Картинки приложения: люди и пейзаж лежат в папке img, значки тем нарисованы здесь.
    ART.bust("dima", { look: 1 }) — по пояс; look: -1 — смотрит влево. Поверх лица лежат ещё два кадра: закрытые глаза (класс blink) и открытый рот (класс say).
    ART.face("dima") — аватар в круге. Собеседники: vi-f, vi-m, zh-f, zh-m, en-f, en-m (язык и пол).
+   ART.hiker("dima") — силуэт путника с рюкзаком, стоит ногами в точке (32, 92) поля 64×96.
    ART.trail(states, who) — пейзаж главного экрана с тропой к вершине. ART.wide() — широкий пейзаж без тропы. */
 const ART = (() => {
   // sync: картинка появляется вместе с экраном, а не кадром позже
@@ -13,8 +14,20 @@ const ART = (() => {
   // заранее раскодировать, чтобы первое открытие экрана не подвисало
   const warm = list => Promise.all(list.flatMap(k => /^land/.test(k) ? [hour(k)] : [k, k + "-b", k + "-m", k + "-f"]).map(f => { const i = new Image(); i.src = `img/${f}.webp`; return i.decode().catch(() => {}); }));
 
+  // силуэт со спины, шагает вправо вверх, к солнцу: тёмная фигура и тонкий тёплый край со стороны света
+  function hiker(who) {
+    const st = (d, w) => `<path d="${d}" fill="none" stroke-width="${w}"/>`, girl = who === "anya";
+    // ноги: бедро шире, голень уже; ботинки
+    const legs = `<path d="M27.500 47c-.500 7-1 12-3.500 18.500L17.500 82l5 2.800L31.500 68c2-5 3.500-10 4.500-15z"/><path d="M32 48c3 7 7.500 11 8.300 18.500L39.800 86h5.600l1.900-19.500C47 59 43.500 53 41.500 46z"/><path d="M16.800 80.500l6.700 3.700-1.700 4.300c-3.300.700-6.700-1-8.500-3.300zM39.300 85h6.600c1.300 1.900 4 2.300 5.700 3.600.900.700.6 2.400-.7 2.400H39.300z"/>`;
+    const body = legs + (girl ? `<path d="M27.500 22c4-3 10.500-3 13.800.3 1.700 5.700.200 11 1 16l3.700 12.500c-6 3-15.500 3-21 0l3-12.500c-.500-5-2-11-.5-16.300z"/>` : `<path d="M26 22.300c4.500-3.500 13-3.500 16.500.4 1.500 6.300-.200 13-.200 19.300l.4 8.500c-4.700 2-11.200 2-15.700 0l.5-8.500c-.500-6.500-3.200-13.500-1.500-19.700z"/>`)
+      + `<path d="M39 24.500c2-1.800 4.200-1.200 5.200.8l4.600 8.200 6-2.600c2.600-.800 3.700 2.300 1.500 3.500l-7.300 3.700c-1.600.7-3 .2-3.900-1.200L39.300 29z"/>` + st("M55.300 24.500l4.200 66", 1.300)
+      + `<path d="M15.500 26c.4-3 2.300-4.500 5.200-4.300l5.800.6c2.300.3 3.300 1.600 3.200 4L28.800 43c-.200 2.700-1.700 4-4.300 3.700l-6.700-.7c-2.600-.3-3.900-1.800-3.700-4.400z"/><rect x="15.500" y="16.500" width="14.500" height="5" rx="2.500" transform="rotate(6 22 19)"/><path d="M32.200 15.500h5.200l1 7.500h-7z"/><path d="M30.200 10.500c.200-4 2.700-6.300 5.800-6.300 3.300 0 5.300 2.300 5.300 5.500 0 .9.900 1.700.8 2.300-.1.500-.8.500-.9.900-.3 2.600-1.600 4.500-4.200 4.500-4 0-7-2.700-6.800-6.900z"/>`
+      + (girl ? `<path d="M29.500 11.500C28.500 6 32 2.500 36.300 2.700c3 .1 5 1.900 5.300 4.600-3.300.2-4.700 2-5.400 4.700-.8 3.500-2.400 5-4.200 4.500-1.500-.500-2.200-2.700-2.500-5z"/>` + st("M31 15c-2.500 3.500-1.500 6.500-3.500 10.500s-1 5.500-2.500 9", 3) : `<path d="M29.700 11c-1.200-4.800 1.900-8.700 6.300-8.700 2.800-.900 5.900.7 6.100 3.300.1.900-.200 1.700-.7 2.300-2.800-.400-4.300.6-4.900 2.700-.6 2.700-2.400 4.300-4.200 3.900-1.400-.300-2.200-1.600-2.600-3.500z"/>`);
+    return `<svg class="hk" viewBox="0 0 64 96" aria-hidden="true"><ellipse cx="33" cy="91.500" rx="25" ry="3.600" fill="#0B1F18" opacity=".38"/><g stroke-linecap="round" stroke-linejoin="round"><g fill="#FFDCA6" stroke="#FFDCA6" transform="translate(.9 -.5)">${body}</g><g fill="#17362C" stroke="#17362C">${body}</g></g></svg>`;
+  }
+
   /* Тропа идёт по нарисованной дороге, а за лесом поднимается на гору. Точки сняты с картинки (756×1344).
-     Весь курс — одна тропа: каждая тема — шаг, пройденное светится, на текущем шаге портрет, наверху флаг. */
+     Весь курс — одна тропа: каждая тема — шаг, пройденное светится, на текущем шаге путник, наверху флаг. */
   const W = 756, H = 1344, ROAD = [[205, 1022], [262, 1002], [330, 985], [402, 972], [452, 950], [446, 928], [398, 916], [330, 912], [283, 905], [264, 890], [292, 876], [350, 868], [400, 860], [424, 843], [396, 830], [356, 822], [344, 811], [370, 803], [404, 795], [414, 786],
     [416, 760], [402, 728], [418, 696], [396, 664], [424, 632], [392, 602], [420, 574], [388, 548], [408, 522], [380, 500], [396, 478], [386, 462], [391, 449]];
   const line = (() => { // плавная кривая через точки
@@ -35,11 +48,13 @@ const ART = (() => {
     const n = states.length, cur = states.indexOf(1), done = cur < 0 ? (states.every(x => x === 2) ? n : 0) : cur; let s = `<path d="M${line.map(p => f1(p[0]) + " " + f1(p[1])).join("L")}" fill="none" stroke="#FFF6E4" stroke-opacity=".5" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 9"/>`;
     const cut = t => "M" + line.filter(p => p[2] < t).map(p => f1(p[0]) + " " + f1(p[1])).concat([spot(t).map(f1).join(" ")]).join("L");
     if (done) s += `<path d="${cut(done / n)}" fill="none" stroke="#FF9A52" stroke-opacity=".35" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/><path d="${cut(done / n)}" fill="none" stroke="#FFC58A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`;
-    for (let k = n - 1; k >= 0; k--) { const [x, y] = spot(k / n), r = 3.4 + 5.6 * near(y); s += `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(r)}" fill="${k < done ? "#FFF3DC" : "#FFFBF2"}" fill-opacity="${k < done ? 1 : .82}" stroke="${k < done ? "#EE7A3A" : "#6B5A3C"}" stroke-opacity="${k < done ? 1 : .55}" stroke-width="${f1(r * .4)}"/>`; }
+    for (let k = n - 1; k >= 0; k--) if (k !== cur) { const [x, y] = spot(k / n), r = 3.4 + 5.6 * near(y); s += `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(r)}" fill="${k < done ? "#FFF3DC" : "#FFFBF2"}" fill-opacity="${k < done ? 1 : .82}" stroke="${k < done ? "#EE7A3A" : "#6B5A3C"}" stroke-opacity="${k < done ? 1 : .55}" stroke-width="${f1(r * .4)}"/>`; }
     const [tx, ty] = ROAD[ROAD.length - 1];
     s += `<path d="M${tx} ${ty}v-46" stroke="#5B4030" stroke-width="4" stroke-linecap="round"/><path d="M${tx + 2} ${ty - 45}c11-5 19 6 33 0l-6 12 6 12c-14 6-22-5-33 0z" fill="#E4513F"/>`;
-    const p = cur >= 0 ? spot(cur / n) : null;
-    return `<div class="vista"><div class="l-hill">${tall()}<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${s}</svg>${p ? `<span class="pin" style="left:${f1(p[0] / W * 100)}%;top:${f1(p[1] / H * 100)}%"><i></i>${face(who)}</span>` : ""}</div></div>`;
+    const at = cur >= 0 ? spot(cur / n) : null;
+    // у самой вершины путник стоит чуть левее и ниже, чтобы не закрывать флаг
+    const p = at && at[1] < 505 ? [at[0] - 60, Math.max(at[1], 500)] : at;
+    return `<div class="vista"><div class="l-hill">${tall()}<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${s}</svg>${p ? `<span class="go" style="left:${f1(p[0] / W * 100)}%;top:${f1(p[1] / H * 100)}%;width:${f1(6.500 + 8.500 * near(p[1]))}%">${hiker(who)}</span>` : ""}</div></div>`;
   }
 
   // значки тем: линия + мятная заливка (класс m)
@@ -81,5 +96,5 @@ const ART = (() => {
     "🏆": '<path class="m" d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8.500 20.500h7"/>'
   };
   const topic = e => T[e] ? `<svg class="tp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[e]}</svg>` : e;
-  return { bust, face, wide, tall, trail, warm, topic };
+  return { bust, face, hiker, wide, tall, trail, warm, topic };
 })();

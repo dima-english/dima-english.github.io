@@ -17,7 +17,7 @@ const ROLE = (() => {
         ["Заказать кофе", { vi: ["Cho anh một ly cà phê sữa đá.", "Мне кофе со льдом и сгущёнкой."], en: ["Can I have an iced coffee, please?", "Можно мне кофе со льдом?"], zh: ["我要一杯冰咖啡。", "Мне кофе со льдом.", "Wǒ yào yì bēi bīng kāfēi."] }],
         ["Попросить меньше сахара", { vi: ["Ít đường nha em.", "Поменьше сахара."], en: ["Not too sweet, please.", "Не очень сладкий, пожалуйста."], zh: ["少放点糖。", "Поменьше сахара.", "Shǎo fàng diǎn táng."] }],
         ["Попросить счёт", { vi: ["Tính tiền giùm anh nha.", "Посчитайте, пожалуйста."], en: ["Can I have the bill, please?", "Можно счёт?"], zh: ["买单，谢谢。", "Счёт, пожалуйста.", "Mǎidān, xièxie."] }]] },
-    { id: "pharmacy", ic: "🩺", t: "В аптеке", sub: "Объяснить, что болит", role: "аптекарь", place: "аптека", age: "older", voice: "Kore",
+    { id: "pharmacy", ic: "🩺", t: "В аптеке", sub: "Объяснить, что болит", role: "аптекарь", place: "аптека", age: "older", voice: "Callirrhoe",
       open: "Человек вошёл в аптеку. Поздоровайся и спроси, что случилось.", note: "Это учебная сценка: названий настоящих лекарств и точных доз не называй, говори «таблетки от головы», «два раза в день».",
       goals: [
         ["Сказать, что болит", { vi: ["Em bị đau đầu.", "У меня болит голова."], en: ["I have a headache.", "У меня болит голова."], zh: ["我头疼。", "У меня болит голова.", "Wǒ tóuténg."] }],
@@ -61,12 +61,12 @@ const ROLE = (() => {
     const past = C.lines.filter(x => x.f).slice(-12).map(x => (x.me ? "Собеседник: " : "Ты: ") + x.f).join("\n");
     return `Ты играешь роль в учебной сценке и говоришь только на ${ON(l)}. Твоя роль: ${s.role}. Место: ${s.place}.
 Собеседник: ${fem ? "русская женщина" : "русский мужчина"}, ${X.adj} язык только начинает учить. ${X.style}
-Одна короткая реплика за раз, не больше ${simple ? 7 : 14} слов, самые частые слова, ${simple ? "медленно и очень чётко" : "спокойно и чётко"}. Один вопрос за раз, потом жди ответа и не торопи.
+Одна короткая реплика за раз, не больше ${simple ? 7 : 14} слов, самые частые слова, ${simple ? "в спокойном темпе" : "в обычном темпе"}. Один вопрос за раз, потом жди ответа и не торопи.
 Если собеседник ошибся, не поправляй и не объясняй правила: пойми по смыслу, ответь и, как бывает в жизни, повтори его мысль правильно.
 Если он не понял, запутался или заговорил по-русски, скажи то же проще или предложи на выбор два коротких готовых ответа на ${ON(l)}. По-русски не говори никогда.
 Дай собеседнику возможность самому: ${s.goals.map(g => g[0].toLowerCase()).join("; ")}. Вслух эти задачи не называй и за него их не делай. Когда всё получилось, тепло попрощайся.
 ${addr} ${s.note}
-Будь живым человеком: тёплый тон, немного юмора.` + (past ? `\nРазговор уже идёт, продолжай с этого места, заново не здоровайся:\n${past}` : "");
+Звучи как настоящий человек, а не диктор: слова не растягивай и не чекань, интонация живая, паузы и вдохи естественные, улыбка слышна в голосе, немного юмора. Иногда вставляй короткое живое словечко: ${{ vi: "«dạ», «à», «ờ», «ha»", en: "«oh», «well», «mm-hm»", zh: "«嗯», «哎», «啊», «呀»" }[l]}.` + (past ? `\nРазговор уже идёт, продолжай с этого места, заново не здоровайся:\n${past}` : "");
   }
 
   /* ---------- список сцен ---------- */
@@ -82,7 +82,7 @@ ${addr} ${s.note}
 
   /* ---------- перед разговором ---------- */
   const phrase = (g, l) => { const [f, ru, rom] = say(g, l); return `<div class="rl-ph"><button class="round sm" data-say="${esc(f)}" aria-label="Слушать">${ICON("sound")}</button><div><small>${esc(g[0])}</small><b>${esc(f)}</b>${rom ? `<i>${esc(rom)}</i>` : ""}<span>${esc(ru)}</span></div></div>`; };
-  const bindSay = r => $$("[data-say]", r).forEach(b => b.onclick = () => ctx.speak(b.dataset.say, C ? C.l : ctx.lang(), true));
+  const bindSay = r => $$("[data-say]", r).forEach(b => b.onclick = () => { ctx.speak(b.dataset.say, C ? C.l : ctx.lang(), b.again); b.again = !b.again; }); // второй раз подряд — медленнее
   function scene() {
     const s = view, l = ctx.lang();
     ctx.title(s.t);
@@ -101,7 +101,7 @@ ${addr} ${s.note}
     if (!ctx.key()) return toast("Сначала подключите Gemini на экране перевода");
     if (!LIVE.ok()) return toast("Этот браузер не поддерживает живой разговор. Откройте в Chrome");
     const s = view, l = ctx.lang(), me = C = { s, l, easy: easy(), lines: [], user: null, state: "connect", at: Date.now() };
-    speechSynthesis.cancel();
+    speechSynthesis.cancel(); VOX.stop();
     box.innerHTML = `<div class="rl"><div class="rl-bar"><b>${s.t}</b><button class="btn" id="rlEnd">Закончить</button></div>
       <div class="rl-sky">${ART.wide()}${ART.bust(face(s))}</div>
       <div class="rl-feed"><p class="rl-tip">Нажмите на фразу, чтобы увидеть перевод</p></div>
@@ -110,7 +110,7 @@ ${addr} ${s.note}
     $("#rlHelp", box).onclick = help;
     $(".rl", box).addEventListener("pointerdown", () => { if (me.state === "tap") LIVE.wakeAudio(); });
     LIVE.start({
-      chat: true, key: ctx.key(), voice: s.voice, pause: me.easy ? 1600 : 1000,
+      chat: true, key: ctx.key(), voice: s.voice, pause: me.easy ? 1100 : 750,
       words: s.goals.map(g => say(g, l)[0].replace(/[.,!?。，！？]/g, " ").trim()), first: `[Начало сцены. ${s.open}]`,
       sides: [{ id: "ai", code: ctx.L().code === "zh-Hans" ? "zh-Hans" : ctx.L().tag, hint }],
       onState: (st, text) => { if (C !== me) return; if (st === "off") { if (text) toast(text); return finish(true); } me.state = st; const e = $("#rlS", box); if (e) e.textContent = STATE[st] || ""; $(".rl", box).dataset.st = st; },
@@ -151,9 +151,15 @@ ${addr} ${s.note}
     f.insertBefore(n, before ? before.node : null);
     if (x.me) { const tip = $(".rl-tip", f); if (tip) tip.remove(); }
   }
+  // слова приходят по кусочку: обновляем экран раз в кадр, а прокрутку начинаем, только когда добавилась строка, иначе лента дёргается
+  const fresh = new Set(); let frame = 0, tall = 0;
   function paint(x) {
-    $("b", x.node).textContent = x.f.replace(/\s+/g, " ").trim();
-    const f = $(".rl-feed", box); if (f) f.scrollTo({ top: f.scrollHeight, behavior: "smooth" });
+    fresh.add(x); if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0; fresh.forEach(y => { $("b", y.node).textContent = y.f.replace(/\s+/g, " ").trim(); }); fresh.clear();
+      const f = $(".rl-feed", box); if (!f) return;
+      const h = f.scrollHeight; if (h !== tall) { tall = h; f.scrollTo({ top: h, behavior: "smooth" }); }
+    });
   }
   const why = e => navigator.onLine === false ? "Нет интернета" : e && e.code === "limit" ? "Слишком много запросов, подождите минуту" : "Не получилось";
   async function tr(x) {

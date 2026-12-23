@@ -17,10 +17,13 @@ const LIVE = (() => {
   /* Проигрыватель. Голос приходит из сети пачками, иногда медленнее, чем звучит. Поэтому сначала копим запас,
      и только потом играем одним куском; всё, что пришло следом, ставится в очередь встык, без щелей.
      Если запаса не хватило, он растёт и запоминается на телефоне: следующая фраза уже не прервётся.
-     Длинная тишина внутри перевода (модель ждала продолжения речи) укорачивается.
+     Длинная тишина внутри перевода (модель ждала продолжения речи) укорачивается, а обычные паузы и вдохи остаются:
+     без них голос звучит как машина.
      Скрипа быть не должно: у каждого канала своя очередь, начало и конец звука плавные, склейки сглажены. */
-  const RATE = 24000, KEEP_SIL = RATE * .22, FADE = 144, CFG = "a1_live_buf";
-  function Player(ctx, now = Date.now) {
+  const RATE = 24000, FADE = 144, CFG = "a1_live_buf";
+  function Player(ctx, now = Date.now, chat = false) {
+    // сколько тишины оставлять внутри фразы и что считать тишиной: в разговоре паузы живые, их не трогаем
+    const KEEP_SIL = RATE * (chat ? 1.2 : .4), HUSH = chat ? 40 : 90;
     let cfg = { need: 1, gap: .6 };
     try { cfg = Object.assign(cfg, JSON.parse(localStorage.getItem(CFG) || "{}")); } catch (e) {}
     const lanes = new Map(), vol = ctx.createGain(), LAG = Math.max(.03, Math.min(.2, ctx.baseLatency || 0)) * RATE;
@@ -28,13 +31,13 @@ const LIVE = (() => {
     let env = [], end = 0, fadeAt = 0, on = false, who = null, dry = 0, clean = true;
     const st = { chunks: 0, sec: 0, maxGap: 0, breaks: 0, phrases: 0, cut: 0 };
     const keep = () => { try { localStorage.setItem(CFG, JSON.stringify(cfg)); } catch (e) {} };
-    const lane = id => { if (!lanes.has(id)) lanes.set(id, { q: [], have: 0, sil: 0, last: 0, prev: 0, gap: false, loud: false }); return lanes.get(id); };
+    const lane = id => { if (!lanes.has(id)) lanes.set(id, { q: [], have: 0, sil: 0, last: 0, first: 0, done: false, prev: 0, gap: false, loud: false }); return lanes.get(id); };
     const any = () => { for (const l of lanes.values()) if (l.have) return l; return null; };
     function trim(l, a) {
       const out = new Int16Array(a.length); let n = 0; l.loud = false;
       for (let i = 0; i < a.length; i += 240) {
         const e = Math.min(i + 240, a.length); let loud = false;
-        for (let k = i; k < e; k++) if (a[k] > 160 || a[k] < -160) { loud = true; break; }
+        for (let k = i; k < e; k++) if (a[k] > HUSH || a[k] < -HUSH) { loud = true; break; }
         l.sil = loud ? 0 : l.sil + e - i; if (loud) l.loud = true;
         if (!loud && l.sil > KEEP_SIL) { l.gap = true; continue; }
         out.set(a.subarray(i, e), n);
@@ -71,7 +74,8 @@ const LIVE = (() => {
         if (g && g < 3) st.maxGap = Math.max(st.maxGap, g);
         // запас кончился раньше, чем пришёл следующий кусок, — это и есть «прерывается»
         if (who === l && !on && !l.have && dry && t - dry < 1500) { st.breaks++; clean = false; cfg.need = Math.min(5, cfg.need * 1.8); cfg.gap = Math.min(2.2, Math.max(cfg.gap, g * 1.2)); keep(); }
-        l.last = t; l.q.push(a); l.have += a.length;
+        if (!l.have) l.first = t;
+        l.last = t; l.done = false; l.q.push(a); l.have += a.length;
         if (on && who === l) flush(l);
       },
       tick(free) {
@@ -79,12 +83,17 @@ const LIVE = (() => {
         if (on || !free) return;
         // начатую фразу не перебиваем другим каналом
         const l = who && who.have ? who : now() - dry < 900 ? null : any();
-        if (!l || ((l.have < cfg.need * RATE || l.q.length < 2) && now() - l.last < cfg.gap * 1000)) return;
+        if (!l) return;
+        // голос приходит заметно быстрее, чем звучит, или пришёл весь — ждать полного запаса незачем
+        const sec = l.have / RATE, fast = l.q.length > 2 && sec > .4 * cfg.need && sec > (now() - l.first) / 1000 * 1.5 + .25;
+        if (!l.done && !fast && (sec < cfg.need || l.q.length < 2) && now() - l.last < cfg.gap * 1000) return;
         if (now() - dry > 1500) { if (clean && st.phrases) { cfg.need = Math.max(.8, cfg.need * .96); cfg.gap = Math.max(.5, cfg.gap * .96); keep(); } st.phrases++; clean = true; }
         on = true; who = l; fadeAt = 0; end = Math.max(end, Math.ceil((ctx.currentTime + .05) * RATE + LAG)); flush(l, true);
       },
       // собеседник передумал отвечать: то, что ещё не зазвучало, выбрасываем
-      drop(id = "") { const l = lane(id); if (on && who === l) return false; l.q = []; l.have = 0; l.gap = false; return true; },
+      drop(id = "") { const l = lane(id); if (on && who === l) return false; l.q = []; l.have = 0; l.gap = l.done = false; return true; },
+      // реплика пришла целиком
+      done(id = "") { lane(id).done = true; },
       has: () => !!any(),
       // громкость того, что звучит прямо сейчас
       level() { const f = ctx.currentTime * RATE; while (env.length && env[0][0] + 1200 <= f) env.shift(); return env.length && env[0][0] <= f ? env[0][1] : 0; },
@@ -129,7 +138,7 @@ const LIVE = (() => {
       me.stream = stream;
       await a.mod;
       if (cur !== me) return;
-      me.play = player = Player(me.out); lost = 0;
+      me.play = player = Player(me.out, Date.now, !!o.chat); lost = 0;
       const src = me.inp.createMediaStreamSource(stream), node = new AudioWorkletNode(me.inp, "mic"), mute = me.inp.createGain();
       mute.gain.value = 0; src.connect(node); node.connect(mute); mute.connect(me.inp.destination);
       node.port.onmessage = e => mic(me, e.data);
@@ -213,6 +222,7 @@ const LIVE = (() => {
       if (!me.play.has()) me.heldAt = Date.now();
       me.play.push(buf, c.s.id);
     });
+    if (s.generationComplete || s.turnComplete) me.play.done(c.s.id);
     if (s.turnComplete && me.o.chat) { me.hello = true; me.o.onTurn(); }
     pump(me);
   }
@@ -226,7 +236,7 @@ const LIVE = (() => {
   const greeting = me => me.o.chat && !me.hello && !(me.hiAt && Date.now() - me.hiAt > 9000);
   function mic(me, pcm) {
     if (cur !== me) return;
-    const closed = talking(me) || greeting(me) || (window.speechSynthesis && speechSynthesis.speaking);
+    const closed = talking(me) || greeting(me) || (window.speechSynthesis && speechSynthesis.speaking) || VOX.on();
     if (!closed) {
       let sum = 0; for (let i = 0; i < pcm.length; i += 4) sum += pcm[i] * pcm[i];
       const rms = Math.sqrt(sum / (pcm.length / 4)) / 32768;
@@ -241,7 +251,8 @@ const LIVE = (() => {
     const now = Date.now();
     if (me.play.has() || talking(me)) me.lastUse = now;
     // начинаем, когда человек замолчал; начатую фразу договариваем
-    me.play.tick(talking(me) || now - me.voiceAt >= QUIET || now - me.heldAt >= HOLD);
+    // в разговоре сервер сам решил, что вы договорили: шум рядом ответ не задерживает
+    me.play.tick(me.o.chat || talking(me) || now - me.voiceAt >= QUIET || now - me.heldAt >= HOLD);
   }
   function tick(me) {
     if (cur !== me) return;
@@ -249,6 +260,8 @@ const LIVE = (() => {
     const sp = talking(me);
     if (me.o.onLevel) me.o.onLevel(sp ? me.play.level() : me.state === "listen" ? me.level || 0 : 0);
     if (me.chans.every(c => c.ready)) set(me, me.out.state !== "running" || me.inp.state !== "running" ? "tap" : talking(me) ? "speak" : greeting(me) ? "connect" : "listen");
+    // звук уснул сам, без нашей просьбы: будим, не дожидаясь касания
+    if (me.state === "tap" && !(me.naps = ((me.naps || 0) + 1) % 10)) { me.out.resume(); me.inp.resume(); }
     if (Date.now() - me.lastUse > IDLE) end(me, name(me) + " выключен: 5 минут тишины");
   }
   function set(me, s, text) { if (me.state !== s || text) { me.state = s; me.o.onState(s, text || ""); } }

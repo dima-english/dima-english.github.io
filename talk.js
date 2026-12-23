@@ -178,7 +178,7 @@ const TALK = (() => {
         notes.push(model.replace("gemini-", "") + ": " + last.message); oops("Перевод, " + model.replace("gemini-", ""), last);
         // модель, которая не ответила, минуту не трогаем: следующий перевод сразу идёт к рабочей
         busyUntil[model] = Date.now() + 60000;
-        if (item.tr) { item.tr = item.note = item.rom = ""; item.words = null; if (spoken && TTS) speechSynthesis.cancel(); spoken = false; }
+        if (item.tr) { item.tr = item.note = item.rom = ""; item.words = null; if (spoken) hushTalk(); spoken = false; }
         item.src = heard;
         if (last.code === "key" || navigator.onLine === false) break;
       }
@@ -196,7 +196,7 @@ const TALK = (() => {
     if (!key() || LIVE.active()) return;
     if (!LIVE.ok()) return toast("Этот браузер не поддерживает живой перевод. Откройте в Chrome");
     if (REC_ON) { REC_ON.drop = true; REC_ON.rec.abort(); }
-    clearTimeout(spT); if (TTS) speechSynthesis.cancel();
+    hushTalk();
     const lang = opt.lang, X = LANGS[lang], me = lv = { lang, heard: { ru: "", [lang]: "" }, item: null };
     const how = manner(lang), place = "Бытовой разговор русского мужчины с собеседником: рынок, кафе, такси, жильё, аптека, соседи. Говори вежливо и коротко, разговорно. Числа и цены передавай точно. ";
     // id стороны — кто говорит: "ru" переводим на язык собеседника, и наоборот
@@ -302,8 +302,36 @@ const TALK = (() => {
   /* ---------- голос ---------- */
   const voices = l => TTS ? speechSynthesis.getVoices().filter(v => new RegExp("^" + l + "([-_]|$)", "i").test(v.lang)) : [];
   let keep, spT;
+  // сначала живая запись, потом живой голос Gemini, голос телефона — запасной
   function speak(text, lang, slow) {
-    if (!TTS || !text) return;
+    if (!text) return;
+    hushTalk();
+    const rate = opt.rate / .95, phone = () => speakPhone(text, lang, slow);
+    if (VOX.say([text], { lang, slow, rate }, null, phone)) return;
+    if (!key() || navigator.onLine === false || text.length > 300 || Date.now() < aiRest) return phone();
+    // Gemini думает секунду-две; не успел — читает телефон, а живой голос останется к следующему разу
+    const n = ++aiN; let used = false;
+    const late = setTimeout(() => { if (n === aiN && !used) { used = true; phone(); } }, 3500);
+    aiVoice(text, lang).then(src => { clearTimeout(late); if (n === aiN && !used) { used = true; VOX.play([{ src, rate: rate * (slow ? .74 : 1) }], null, phone); } },
+      () => { clearTimeout(late); if (n === aiN && !used) { used = true; phone(); } });
+  }
+  let aiN = 0, aiRest = 0; const aiMem = new Map();
+  const hushTalk = () => { aiN++; clearTimeout(spT); VOX.stop(); if (TTS) speechSynthesis.cancel(); };
+  async function aiVoice(text, lang) {
+    const v = opt.hv === "clone" ? "Sulafat" : opt.hv, id = `tts/${lang}/${v}/${VOX.hash(text)}`;
+    if (aiMem.has(id)) return aiMem.get(id);
+    const box = window.caches ? await caches.open("eng-a1-tts").catch(() => null) : null, hit = box && await box.match(id).catch(() => null);
+    let src = hit && URL.createObjectURL(await hit.blob());
+    if (!src) {
+      try { src = await ttsGemini(text, v); }
+      catch (e) { aiRest = Date.now() + (e === 429 ? 3600000 : 60000); oops("Живой голос", e === 429 ? "бесплатный лимит, пока читает телефон" : e); throw e; }
+      // храним последние 150 фраз: повтор не тратит лимит и звучит без интернета
+      if (box) fetch(src).then(r => box.put(id, r)).then(() => box.keys()).then(k => Promise.all(k.slice(0, Math.max(0, k.length - 150)).map(x => box.delete(x)))).catch(() => {});
+    }
+    aiMem.set(id, src); return src;
+  }
+  function speakPhone(text, lang, slow) {
+    if (!TTS) return;
     try {
       const u = keep = new SpeechSynthesisUtterance(text), vs = voices(lang);
       const v = vs.find(x => x.name === opt.voices[lang]) || vs[0];
@@ -730,17 +758,20 @@ const TALK = (() => {
   const samples = {};
   let sample = null, sampleN = 0;
   // образец голоса делает отдельная бесплатная модель озвучки
+  async function ttsGemini(text, v) {
+    const r = await fetch(BASE.replace(/models\/$/, "interactions"), { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key() },
+      body: JSON.stringify({ model: "gemini-3.8-flash-lite-tts", input: [{ type: "user_input", content: [{ type: "text", text }] }], response_format: { type: "audio" }, generation_config: { speech_config: [{ voice: v }] } }) });
+    if (!r.ok) throw r.status;
+    const a = (await r.json()).steps.flatMap(x => x.type === "model_output" ? x.content : []).filter(x => x.type === "audio").pop().data;
+    return a.startsWith("UklG") ? "data:audio/wav;base64," + a : wav(a);
+  }
   async function hear(v, b) {
     const id = opt.lang + v, n = ++sampleN;
     if (sample) sample.pause();
     b.classList.add("wait");
     try {
       if (!samples[id]) {
-        const r = await fetch(BASE.replace(/models\/$/, "interactions"), { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key() },
-          body: JSON.stringify({ model: "gemini-3.8-flash-lite-tts", input: [{ type: "user_input", content: [{ type: "text", text: L().hello }] }], response_format: { type: "audio" }, generation_config: { speech_config: [{ voice: v }] } }) });
-        if (!r.ok) throw r.status;
-        const a = (await r.json()).steps.flatMap(x => x.type === "model_output" ? x.content : []).filter(x => x.type === "audio").pop().data;
-        samples[id] = a.startsWith("UklG") ? "data:audio/wav;base64," + a : wav(a);
+        samples[id] = await ttsGemini(L().hello, v);
       }
       if (n !== sampleN || page !== "set") return;
       sample = new Audio(samples[id]); await sample.play();
@@ -768,7 +799,7 @@ const TALK = (() => {
     const vs = voices(opt.lang);
     box.innerHTML = `<h3 class="sec">Голос переводчика</h3><div class="hv">${HV.map(([v, t, d]) => `<button data-v="${v}" class="${v === opt.hv ? "on" : ""}"><b>${t}</b>${d ? `<small>${d}</small>` : ""}${v === "clone" ? "" : ICON("sound")}</button>`).join("")}</div>
       <h3 class="sec">Режим</h3><div class="card set"><label class="tg"><span>Слушать без кнопок</span><input type="checkbox" id="tkHands" ${opt.manual ? "" : "checked"}><i></i></label><label class="tg"><span>Произносить перевод в режиме с кнопками</span><input type="checkbox" id="tkAuto" ${opt.auto ? "checked" : ""}><i></i></label>
-      <p class="muted">Ниже — голос телефона. Он звучит в режиме с кнопками и при повторе фраз.</p><label>Скорость <input type="range" id="tkRate" min="0.6" max="1.2" step="0.05" value="${opt.rate}"></label>
+      <p class="muted">Ниже — голос телефона. Он запасной: звучит без интернета или когда кончился бесплатный лимит живого голоса.</p><label>Скорость <input type="range" id="tkRate" min="0.6" max="1.2" step="0.05" value="${opt.rate}"></label>
       ${vs.length ? `<label>${L().name} голос<select id="tkVoice">${vs.map(v => `<option ${v.name === opt.voices[opt.lang] ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</select></label>` : `<p class="muted">${L().name} голос в телефоне не найден. Установите его в настройках Android: «Синтез речи» → Google → «Установка голосовых данных».</p>`}
       <button class="btn" id="tkTest">Проверить голос телефона</button><button class="btn danger" id="tkClear">Очистить разговор</button></div>${soundReport()}${oopsCard()}${key() ? `<details class="card"><summary>Заменить ключ Gemini</summary>${keyCard()}</details>` : keyCard()}`;
     $$(".hv button", box).forEach(b => b.onclick = () => {
@@ -891,7 +922,7 @@ const TALK = (() => {
     if (REC_ON) { REC_ON.drop = true; REC_ON.rec.abort(); }
     if (LIVE.active()) liveOff();
     sampleN++; if (sample) { sample.pause(); sample = null; }
-    clearTimeout(spT); if (TTS) speechSynthesis.cancel();
+    hushTalk();
   }
   // для главного экрана: сколько фраз ждёт и пример
   const phrases = () => { init(); gather(opt.lang); const { old, fresh, n } = phrPlan(); return { n, ex: n ? (fresh[0] || old[0])[1].ru : "" }; };

@@ -270,10 +270,16 @@ function utter(text, slow) {
     return u;
 }
 let sayT, sayRun = 0, sayKeep;
-function hush() { clearTimeout(sayT); sayRun++; if (TTS) speechSynthesis.cancel(); }
+function hush() { clearTimeout(sayT); sayRun++; VOX.stop(); if (TTS) speechSynthesis.cancel(); }
 // onLine(i) — какая строка звучит сейчас, onLine(-1) — закончили
-function say(text, slow, onLine) {
-  if (!TTS || !text || !text.length) return;
+// who — кто говорит в истории: у каждого свой голос. Сначала живая запись, голос телефона — запасной
+function say(text, slow, onLine, who) {
+  if (!text || !text.length) return;
+  if (S.vox !== 0) { hush(); if (VOX.say([].concat(text), { lang: "en", slow, rate: S.rate / .9, who: who && [].concat(who) }, onLine, () => sayPhone(text, slow, onLine))) return; }
+  sayPhone(text, slow, onLine);
+}
+function sayPhone(text, slow, onLine) {
+  if (!TTS) return;
   try {
     const list = [].concat(text).map(t => utter(t, slow)), run = ++sayRun;
     if (onLine) {
@@ -411,6 +417,8 @@ function buildReview(items) {
 }
 
 /* ========== player ========== */
+// что прозвучит в уроке: записи голоса загружаем заранее
+const voiced = st => st.story ? st.story.lines.map(l => [l.en, l.who]) : [st.item && st.item.en, st.gap && fillGap(st.gap), st.mode === "ask" && st.answer, ...(st.bank || []), ...(st.items || []).map(i => i.en), ...((st.block && st.block.ex) || []).map(e => e[0])].filter(Boolean).map(t => [t]);
 let P = null;
 const PRAISE = ["Верно!", "Отлично!", "Супер!", "Так держать!", "Правильно!", "Великолепно!"];
 function startLesson(l) {
@@ -430,6 +438,7 @@ function openPlayer() {
   $("#player").hidden = false; document.body.classList.add("in-player");
   $("#go").onclick = goClick; $("#pAlt").hidden = true;
   renderStep();
+  if (S.vox !== 0) VOX.ahead(P.steps.flatMap(voiced));
 }
 function closePlayer() {
   $("#player").hidden = true; $("#pAlt").hidden = true; document.body.classList.remove("in-player");
@@ -443,10 +452,10 @@ function audioBtns(text) {
 }
 
 function storyHtml(s) {
-  return `<div class="story">${s.lines.map(l => `<div class="st-line"><button class="st-tx" data-line="${esc(l.en)}">${l.who ? `<i>${esc(l.who)}</i>` : ""}<b>${esc(l.en)}</b><small hidden>${esc(l.ru)}</small></button><button class="round sm st-slow" data-slow="${esc(l.en)}" aria-label="Медленно">${ICON("slow")}</button></div>`).join("")}</div>`;
+  return `<div class="story">${s.lines.map(l => `<div class="st-line"><button class="st-tx" data-line="${esc(l.en)}" data-who="${esc(l.who)}">${l.who ? `<i>${esc(l.who)}</i>` : ""}<b>${esc(l.en)}</b><small hidden>${esc(l.ru)}</small></button><button class="round sm st-slow" data-slow="${esc(l.en)}" data-who="${esc(l.who)}" aria-label="Медленно">${ICON("slow")}</button></div>`).join("")}</div>`;
 }
 function bindStory(root) {
-  $$(".st-tx", root).forEach(b => b.onclick = () => { const t = $("small", b); t.hidden = !t.hidden; if (!t.hidden) say(b.dataset.line); });
+  $$(".st-tx", root).forEach(b => b.onclick = () => { const t = $("small", b); t.hidden = !t.hidden; if (!t.hidden) say(b.dataset.line, false, null, b.dataset.who); });
 }
 
 function renderStep() {
@@ -528,7 +537,7 @@ function bindStep(st) {
   if (st.type === "story") {
     bindStory(body);
     $$("[data-all]", body).forEach(b => b.onclick = () => say(st.story.lines.map(l => l.en), b.dataset.all === "1",
-      i => $$(".st-line", body).forEach((x, n) => x.classList.toggle("now", n === i))));
+      i => $$(".st-line", body).forEach((x, n) => x.classList.toggle("now", n === i)), st.story.lines.map(l => l.who)));
   }
   const ag = $("#stAgain", body);
   if (ag) ag.onclick = () => { modal(`<h2 class="p-h">${esc(P.lesson.u.story.title)}</h2>` + storyHtml(P.lesson.u.story)); bindStory($("#mBody")); };
@@ -770,6 +779,8 @@ function warm() {
     .split(" ").map(k => () => { const [z, w, l] = k.split("/"); box.innerHTML = `<p style="font-size:${z}px;font-weight:${w};letter-spacing:${l}em">${abc}</p>`; });
   jobs.push(() => { ART.warm(["land-h", ME]); }, () => { if (TALK.on()) ART.warm([TALK.lang() + "-f"]); });
   jobs.push(() => { if (TALK.on() && LIVE.ok()) LIVE.warm(); }); // звук переводчика тоже готовим в паузе
+  // записи голоса для следующего урока: он откроется сразу со звуком, даже без интернета
+  jobs.push(() => { const l = nextLesson(); if (l && S.vox !== 0) VOX.ahead(buildLesson(l).flatMap(voiced)); });
   const next = () => { const j = jobs.shift(); if (!j) return box.remove(); j(); void box.offsetHeight; requestIdleCallback(next, { timeout: 2000 }); };
   document.fonts.ready.then(() => requestIdleCallback(next, { timeout: 2000 }));
 }
@@ -930,7 +941,7 @@ function meView() {
     <label>Цель дня<select id="sGoal">${[20, 50, 100, 150].map(v => `<option value="${v}" ${S.goal === v ? "selected" : ""}>${v} опыта ≈ ${Math.round(v / 3)} мин</option>`).join("")}</select></label>
     <label>Новых уроков в день <span id="npdV">${S.newPerDay}</span><input type="range" id="sNpd" min="1" max="5" step="1" value="${S.newPerDay}"></label>
     <label>Скорость речи <span id="rateV">${S.rate.toFixed(2)}</span><input type="range" id="sRate" min="0.5" max="1.2" step="0.05" value="${S.rate}"></label>
-    <label>Голос<select id="sVoice"><option value="">Автоматически</option>${VOICES.map(v => `<option ${S.voice === v.name ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</select></label>
+    <label>Голос<select id="sVoice"><option value="">Живой</option>${VOICES.map(v => `<option value="${esc(v.name)}" ${S.vox === 0 && S.voice === v.name ? "selected" : ""}>Телефон: ${esc(v.name)}</option>`).join("")}</select></label>
     <button class="btn" id="sTest">${ICON("sound")} Проверить голос</button>
     ${toggle("auto", "Автоозвучка слов")}${toggle("sound", "Звуки ответов")}${SR ? toggle("speakEx", "Задания на произношение (микрофон)") : ""}${toggle("unlockAll", "Открыть все уроки (для тех, кто уже знает основы)")}
     </div>
@@ -947,7 +958,7 @@ function meView() {
   $("#sGoal").onchange = e => { S.goal = +e.target.value; save(); };
   $("#sNpd").oninput = e => { S.newPerDay = +e.target.value; $("#npdV").textContent = S.newPerDay; save(); };
   $("#sRate").oninput = e => { S.rate = +e.target.value; $("#rateV").textContent = S.rate.toFixed(2); save(); };
-  $("#sVoice").onchange = e => { S.voice = e.target.value; save(); say("Hello! Nice to meet you."); };
+  $("#sVoice").onchange = e => { S.voice = e.target.value; S.vox = S.voice ? 0 : 1; save(); say("Hello! Nice to meet you."); };
   $("#sTest").onclick = () => say("Hello! My name is Anna. Nice to meet you.");
   $$(".tg input").forEach(i => i.onchange = () => { S[i.dataset.k] = i.checked; save(); });
   $("#bExp").onclick = () => {
@@ -1159,7 +1170,7 @@ function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add
 /* ========== global events ========== */
 document.addEventListener("click", e => {
   const s = e.target.closest("[data-say]"); if (s) { say(s.dataset.say); }
-  const sl = e.target.closest("[data-slow]"); if (sl) { say(sl.dataset.slow, true); }
+  const sl = e.target.closest("[data-slow]"); if (sl) { say(sl.dataset.slow, true, null, sl.dataset.who); }
 });
 $("#tabs").onclick = e => { const b = e.target.closest("button"); if (b) glide(b.dataset.tab); };
 $("#app").addEventListener("click", e => { if (e.target.closest("#tbMe")) glide("me"); });
