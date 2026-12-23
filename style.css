@@ -507,12 +507,21 @@ h1, h2 { font-weight: 700; letter-spacing: -.035em; text-wrap: balance; }
 .st-move { position: absolute; top: 0; left: 0; right: 0; height: 100%; transform: translateY(50%); transition: transform .55s cubic-bezier(.2, .8, .2, 1); will-change: transform; }
 .st[data-to="you"] .st-move { transform: translateY(60%); }
 .st[data-to="me"] .st-move { transform: translateY(38%); }
+.st[data-to="you"][data-sz="2"] .st-move { transform: translateY(52%); }
+.st[data-to="me"][data-sz="2"] .st-move { transform: translateY(42%); }
 .st-you, .st-me { position: absolute; left: 0; right: 0; padding: 58px 22px; overflow-y: auto; }
 .st-you { bottom: 100%; height: calc(60% - var(--safe-t) - 56px); display: flex; flex-direction: column; padding-top: 8px; }
 .st-you > div { margin-top: auto; }
 .st.flip .st-you { transform: rotate(180deg); padding: 58px 22px 8px; }
 .st.flip .st-you > div { margin-top: 0; }
-.st-me { top: 0; height: calc(62% - 72px); padding-bottom: 8px; }
+.st-me { top: 0; height: calc(50% - var(--bot, 122px)); padding-bottom: 8px; }
+.st[data-to="you"] .st-me { height: calc(40% - var(--bot, 122px)); }
+.st[data-to="me"] .st-me { height: calc(62% - var(--bot, 122px)); }
+.st[data-to="you"][data-sz="2"] .st-me { height: calc(48% - var(--bot, 122px)); }
+.st[data-to="me"][data-sz="2"] .st-me { height: calc(58% - var(--bot, 122px)); }
+.st[data-to="you"][data-sz="2"] .st-you { height: calc(52% - var(--safe-t) - 56px); }
+.st[data-to="me"] .st-you { height: calc(38% - var(--safe-t) - 56px); }
+.st[data-to="me"][data-sz="2"] .st-you { height: calc(42% - var(--safe-t) - 56px); }
 .st-wave { position: absolute; left: 0; right: 0; bottom: 100%; height: 34px; margin-bottom: -1px; overflow: hidden; transform: scaleY(.3); transform-origin: bottom; transition: transform .12s linear; will-change: transform; }
 .st.on .wave { animation: drift 5s linear infinite; }
 @keyframes drift { to { transform: translateX(-50%); } }
@@ -868,3 +877,11 @@ details .btn { margin-top: 12px; }
   .poster.xl h1 { font-size: 24px; }
   .vista, .poster.long .vista { top: calc(var(--safe-t) + 206px); }
 }
+/* маленький телефон: пока на экране фраза, всё место — ей */
+@media (max-height: 720px) {
+  .st:not(.idle) .tk-who { display: none; }
+  .st:not(.idle) .st-me { padding-top: 48px; } .st:not(.idle) .st-you { padding-top: 0; padding-bottom: 46px; } .st.flip:not(.idle) .st-you { padding: 46px 22px 0; }
+  .st:not(.idle) .st-who { margin-bottom: 6px; font-size: 14px; } .st:not(.idle) .st-who .face { width: 30px; height: 30px; }
+  .st:not(.idle) .t.tr { font-size: 30px; } .st:not(.idle) .t.tr.m { font-size: 23px; } .st:not(.idle) .t.tr.s { font-size: 18px; } .st:not(.idle) .t.s { font-size: 14px; }
+}
+@media (max-height: 640px) { .st.idle .t, .st.idle .t.tr { font-size: 33px; } }

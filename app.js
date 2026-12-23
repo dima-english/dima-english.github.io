@@ -826,7 +826,7 @@ function homeView() {
   $("#app").innerHTML = `<section class="poster${nl && nl.u.title.length > 22 ? " long" : ""}${nl && nl.u.title.length > 36 ? " xl" : ""}">
       ${ART.trail(floorU.map(u => unitDone(u) === u.lessons.length ? 2 : nl && nl.u === u ? 1 : 0), ME)}
       ${topBar()}
-      <div class="po-t">${nl ? `<div class="kicker">${esc(nl.title)}</div><h1>${esc(nl.u.title)}</h1>` : `<h1>Вершина ваша: курс пройден</h1>`}</div>
+      <div class="po-t">${nl ? `<div class="kicker">${esc(nl.title)}</div><h1>${esc(nl.u.title).replace(/(\d)–(\d)/g, "$1\u2060–\u2060$2")}</h1>` : `<h1>Вершина ваша: курс пройден</h1>`}</div>
       <div class="po-b"><p>${doneU ? `Пройдено тем: ${doneU} из ${floorU.length}` : "Каждая тема приближает к вершине"}</p>
       ${revFirst ? `<button class="btn sun big" id="revFirst">Сначала повторить · ${due}</button>` : ""}
       ${nl && rest ? `<p><b>На сегодня нового хватит.</b> Завтра продолжим.</p><button class="link" id="cont">Всё равно продолжить</button>`

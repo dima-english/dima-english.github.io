@@ -9,15 +9,15 @@ const TALK = (() => {
   const KEY = "a1_gemini_key", LOG = "a1_talk_log:", OPT = "a1_talk_opt";
   const FIRST_BYTE = 7000, SWITCH = 4500, KEEP = 60, SHOW = 30, CONTEXT = 8;
   const LANGS = {
-    vi: { tag: "vi-VN", code: "vi", flag: "🇻🇳", name: "Вьетнамский", adj: "вьетнамский", from: "вьетнамского", who: "Вьетнамец", mic: "Nói tiếng Việt", say: "Mời nói…", intro: "Mời anh chị\nnói tiếng Việt",
+    vi: { tag: "vi-VN", code: "vi", flag: "🇻🇳", name: "Вьетнамский", adj: "вьетнамский", from: "вьетнамского", who: "Вьетнамец", mic: "Nói tiếng Việt", say: "Mời nói…", intro: "Mời anh chị\nnói tiếng Việt", again: "Xin nói lại\ngiúp ạ",
       hello: "Dạ, chào anh. Anh khỏe không?",
       style: "Вьетнамский — южный вариант (dạ, nha, trái cây, mắc, heo), со всеми знаками тонов. Собеседники живут на юге Вьетнама.",
       spare: [["nước", "вода"], ["cơm", "рис"], ["cà phê", "кофе"], ["nhà", "дом"], ["đi", "идти"], ["ăn", "есть, кушать"], ["đường", "дорога"], ["tiền", "деньги"]] },
-    en: { tag: "en-US", code: "en", flag: "🇬🇧", name: "Английский", adj: "английский", from: "английского", who: "Собеседник", mic: "Speak English", say: "Speak now…", intro: "Speak\nEnglish",
+    en: { tag: "en-US", code: "en", flag: "🇬🇧", name: "Английский", adj: "английский", from: "английского", who: "Собеседник", mic: "Speak English", say: "Speak now…", intro: "Speak\nEnglish", again: "Please\nsay it again",
       hello: "Hello! Nice to meet you.",
       style: "Английский — простой, разговорный, понятный и не носителям.",
       spare: [["water", "вода"], ["food", "еда"], ["coffee", "кофе"], ["house", "дом"], ["go", "идти"], ["eat", "есть, кушать"], ["road", "дорога"], ["money", "деньги"]] },
-    zh: { tag: "zh-CN", code: "zh-Hans", flag: "🇨🇳", name: "Китайский", adj: "китайский", from: "китайского", who: "Китаец", mic: "说中文", say: "请说…", intro: "请说中文", roman: "пиньинь",
+    zh: { tag: "zh-CN", code: "zh-Hans", flag: "🇨🇳", name: "Китайский", adj: "китайский", from: "китайского", who: "Китаец", mic: "说中文", say: "请说…", intro: "请说中文", again: "请再说一遍", roman: "пиньинь",
       hello: "你好！很高兴认识你。",
       style: "Китайский — разговорный путунхуа, упрощённые иероглифы.",
       spare: [["水", "вода"], ["米饭", "рис"], ["咖啡", "кофе"], ["家", "дом"], ["去", "идти"], ["吃", "есть, кушать"], ["路", "дорога"], ["钱", "деньги"]] }
@@ -89,8 +89,10 @@ const TALK = (() => {
   const busyUntil = {};
   const fail = (code, text) => Object.assign(new Error(text), { code });
   function request(item) {
-    const past = log(item.lang).slice(0, log(item.lang).indexOf(item)).filter(x => x.state === "done").slice(-CONTEXT)
+    const at = log(item.lang).indexOf(item), past = log(item.lang).slice(0, at < 0 ? undefined : at).filter(x => x.state === "done").slice(-CONTEXT)
       .map(x => (x.from === "ru" ? "Русский: " : LANGS[item.lang].who + ": ") + x.src + " → " + x.tr).join("\n");
+    if (item.audio) return (past ? "Ход разговора:\n" + past + "\n\n" : "") + `Реплика — в записи. Говорит один из двоих: по-русски или на другом языке (${LANGS[item.lang].adj}). Послушай внимательно: микрофон далеко, вокруг бывает шум, говорят с акцентом.`
+      + (item.src ? " Черновик распознавания, возможно с ошибками: " + item.src : "") + `\nПервым полем в JSON добавь "lang": "ru", если говорят по-русски, "${item.lang}", если на другом языке, "none", если слов в записи нет; при "none" остальные поля пустые.`;
     const alts = (item.alts || []).filter(a => a && a !== item.src).slice(0, 4);
     return (past ? "Ход разговора:\n" + past + "\n\n" : "")
       + "Реплика (" + (item.from === "ru" ? "русский, переведи на " + LANGS[item.lang].adj : LANGS[item.lang].adj + ", переведи на русский") + "): " + item.src
@@ -106,14 +108,14 @@ const TALK = (() => {
     return t ? { t, full: !!m[2] } : null;
   }
   function parse(text) {
-    const o = { heard: field(text, "heard"), tr: field(text, "translation"), doubt: field(text, "doubt"), words: null };
+    const o = { lang: field(text, "lang"), heard: field(text, "heard"), tr: field(text, "translation"), doubt: field(text, "doubt"), words: null };
     const head = text.split('"words"')[0], w = text.match(/"words"\s*:\s*(\[[\s\S]*?\])/);
     o.rom = field(head, "roman");
     if (w) try { o.words = JSON.parse(w[1]).filter(x => x && x.w && x.ru); } catch (e) {}
     return o;
   }
   async function stream(model, item, onText, wait) {
-    const ctl = new AbortController();
+    const ctl = item.ctl = new AbortController();
     let timer = setTimeout(() => ctl.abort(), wait), why = "";
     const beat = () => { clearTimeout(timer); timer = setTimeout(() => ctl.abort(), FIRST_BYTE); };
     try {
@@ -122,7 +124,7 @@ const TALK = (() => {
         headers: { "Content-Type": "application/json", "x-goog-api-key": key() },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: prompt(LANGS[item.lang], manner(item.lang)) }] },
-          contents: [{ role: "user", parts: [{ text: request(item) }] }],
+          contents: [{ role: "user", parts: [{ text: request(item) }, ...(item.audio ? [{ inlineData: { mimeType: "audio/wav", data: item.audio } }] : [])] }],
           generationConfig: { maxOutputTokens: 1500, responseMimeType: "application/json", thinkingConfig: { thinkingLevel: "MINIMAL" } }
         })
       });
@@ -147,42 +149,50 @@ const TALK = (() => {
         const lines = buf.split(/\r?\n/); buf = lines.pop();
         lines.forEach(eat);
         onText(text, done);
-        if (done) { if (!parse(text).tr) throw fail("empty", "Gemini не дал перевода: " + (why || "пустой ответ")); return; }
+        if (done) { const o = parse(text); if (o.lang && o.lang.t === "none") throw fail("none", "слов не слышно"); if (!o.tr) throw fail("empty", "Gemini не дал перевода: " + (why || "пустой ответ")); return; }
       }
     } finally { clearTimeout(timer); }
   }
   // вслух — только последнюю реплику открытого разговора
+  // человек ещё говорит — подождём паузы, но не вечно
+  function whenQuiet(f, n = 0) { if (LIVE.quiet() || n > 60) f(); else setTimeout(() => whenQuiet(f, n + 1), 100); }
   const last1 = it => it.lang === opt.lang && it === log()[log().length - 1];
   async function translate(item) {
     item.state = "wait"; item.err = ""; paint(item);
     const heard = item.src;
     let last = fail("http", "Нет связи с Gemini"), spoken = false;
     const list = MODELS.filter(m => !(busyUntil[m] > Date.now()));
-    const use = list.length ? list : MODELS, notes = [];
+    let use = list.length ? list : MODELS; const notes = [], heardIt = !!item.audio, mine = () => !item.live || item.live();
+    if (heardIt) use = [...use].reverse(); // запись: сначала самая быстрая модель
     for (const model of use) {
       try {
         await stream(model, item, t => {
-          const o = parse(t);
+          const o = parse(t); if (!mine()) return;
+          if (heardIt && o.lang && o.lang.full && o.lang.t !== "none" && !item.from) { item.from = o.lang.t === "ru" ? "ru" : item.lang; add(item); }
+          if (heardIt && !item.from) return;
+          if (heardIt && o.lang && o.lang.full && o.lang.t !== "none") item.from = o.lang.t === "ru" ? "ru" : item.lang;
           if (o.heard) item.src = o.heard.t;
           if (o.tr) { item.tr = o.tr.t; item.state = "flow"; }
           if (o.rom) item.rom = o.rom.t;
           if (o.doubt && o.doubt.full) item.note = o.doubt.t;
           if (o.words) item.words = o.words;
           paint(item);
-          if (o.tr && o.tr.full && !spoken) { spoken = true; if (opt.auto && last1(item) && !REC_ON) speak(item.tr, to(item)); }
-        }, model === use[use.length - 1] ? FIRST_BYTE : SWITCH);
+          if (o.tr && o.tr.full && !spoken) { spoken = true; if (heardIt) whenQuiet(() => mine() && speak(item.tr, to(item))); else if (opt.auto && last1(item) && !REC_ON) speak(item.tr, to(item)); }
+        }, model === use[use.length - 1] ? FIRST_BYTE : heardIt ? 3000 : SWITCH);
         item.state = "done"; learn(item); paint(item); saveLog(item.lang);
         return;
       } catch (e) {
+        if (!mine()) return;
         last = e.code ? e : fail("net", navigator.onLine === false ? "Нет интернета" : "Gemini не отвечает");
         notes.push(model.replace("gemini-", "") + ": " + last.message); oops("Перевод, " + model.replace("gemini-", ""), last);
         // модель, которая не ответила, минуту не трогаем: следующий перевод сразу идёт к рабочей
-        busyUntil[model] = Date.now() + 60000;
+        if (last.code !== "none") busyUntil[model] = Date.now() + 60000;
         if (item.tr) { item.tr = item.note = item.rom = ""; item.words = null; if (spoken) hushTalk(); spoken = false; }
         item.src = heard;
         if (last.code === "key" || navigator.onLine === false) break;
       }
     }
+    if (heardIt) return; // решает страховка: попросить повторить
     item.state = "err";
     item.err = last.code === "limit" ? "Бесплатный лимит Gemini пока исчерпан. Подождите минуту и нажмите «Повторить»" : last.message;
     if (last.code !== "key" && notes.length > 1) item.err += " (" + notes.join("; ") + ")";
@@ -190,48 +200,140 @@ const TALK = (() => {
   }
 
   /* ---------- живой перевод без кнопок (live.js) ---------- */
-  const GAP = 2500;
+  const GAP = 2500, WAIT = 1100;
   let lv = null;
+  /* Указания живому каналу — коротко и на английском: он принимает только подсказки о переводе (обращение, тон),
+     длинные посторонние указания, по документации, ухудшают перевод. */
+  function guide(lang) {
+    const keep = " Keep numbers, prices and names exact. Keep the speaker's mood.", a = who && AGES[who.age], i = who && who.f ? 1 : 0, mine = PEOPLE[ME].f ? 1 : 0;
+    let to = { vi: "Speak natural polite Southern Vietnamese (Saigon).", zh: "Speak natural conversational Mandarin.", en: "Speak simple conversational English." }[lang], back = "Speak natural conversational Russian.";
+    if (who) {
+      const you = a[lang][i], high = /elder|parent|older/.test(who.age), kid = who.age === "child";
+      if (lang === "vi") { const self = [].concat(a.vi[2]); to += ` Address the listener as "${you}", the speaker calls himself "${self[mine] || self[0]}".` + (high ? ' Respectful, with "dạ" and "ạ".' : ""); }
+      else if (lang === "zh") to += high ? ` Address the listener respectfully as "${you}" and "您".` : ' Address the listener as "你".';
+      else if (/elder|parent/.test(who.age)) to += ` Be respectful, say "${you}".`;
+      if (kid) to += " The listener is a child: simple and gentle words.";
+      back += ` The speaker is ${who.f ? "female: feminine forms" : "male: masculine forms"}.`;
+    }
+    if (lang === "vi") back += " Kinship words used as address (con, em, anh, chú) mean just «вы» or «ты».";
+    return { to: to + keep, back: back + keep };
+  }
+  // на каком языке сказано: письмо надёжнее пометки распознавания
+  const langOf = (t, code, lang) => /[а-яё]/i.test(t) ? "ru" : /[\u4e00-\u9fff]/.test(t) || /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(t) ? lang : /^ru/i.test(code) ? "ru" : code || /\p{L}/u.test(t) ? lang : "";
+  /* Реплика. Оба канала слышат обоих: один переводит с русского, второй на русский, лишний должен молчать.
+     Но иногда лишний повторяет услышанное на том же языке. Поэтому сначала решаем, на каком языке говорили,
+     и берём перевод только с нужной стороны. */
+  const blank = me => ({ votes: { ru: 0, [me.lang]: 0 }, src: { ru: "", [me.lang]: "" }, out: { ru: "", [me.lang]: "" }, side: "", item: null, at: 0 });
+  const turnNew = me => me.turn = blank(me);
+  // фразу уже переводит запасная модель, и с тех пор никто не говорил: всё, что пришло по живому каналу, — о ней же
+  const late = me => !!me.save && me.save.u === me.u;
+  // телефон услышал собственный перевод: почти все слова — из только что прозвучавшей фразы
+  const bag = s => (s.toLowerCase().normalize("NFC").match(lvHan) || s.toLowerCase().normalize("NFC").match(/[\p{L}\p{N}]+/gu) || []), lvHan = /[\u4e00-\u9fff]/g;
+  function parrot(me, text) {
+    const w = bag(text); if (w.length < 3 || !me.said || Date.now() - me.said.at > 12000) return false;
+    const was = new Set(bag(me.said.tr)); return w.filter(x => was.has(x)).length / w.length >= .8;
+  }
+  function decide(me) {
+    const t = me.turn, x = me.lang; if (!t || t.echo || t.item && t.item.tr) return;
+    const v = t.votes.ru - t.votes[x], was = t.side;
+    if (v) t.side = v > 0 ? "ru" : x;
+    // распознавание молчит: верим той стороне, которая перевела одна
+    else if (!t.side && t.at && Date.now() - t.at > 600 && !t.out.ru !== !t.out[x]) t.side = t.out.ru ? "ru" : x;
+    if (!t.side) return;
+    const other = t.side === "ru" ? x : "ru";
+    if (was !== t.side) LIVE.drop(other);
+    if (!t.item) { t.item = { lang: x, from: t.side, src: "", tr: "", state: "wait" }; add(t.item); }
+    t.item.from = t.side; t.item.src = (t.src[t.side] || t.src[other]).trimStart(); t.item.tr = t.out[t.side];
+    if (t.item.tr) { t.item.state = "flow"; me.outAt = Date.now(); }
+    paint(t.item);
+  }
   function liveOn() {
     if (!key() || LIVE.active()) return;
     if (!LIVE.ok()) return toast("Этот браузер не поддерживает живой перевод. Откройте в Chrome");
     if (REC_ON) { REC_ON.drop = true; REC_ON.rec.abort(); }
     hushTalk();
-    const lang = opt.lang, X = LANGS[lang], me = lv = { lang, heard: { ru: "", [lang]: "" }, item: null };
-    const how = manner(lang), place = "Бытовой разговор русского мужчины с собеседником: рынок, кафе, такси, жильё, аптека, соседи. Говори вежливо и коротко, разговорно. Числа и цены передавай точно. ";
+    const lang = opt.lang, X = LANGS[lang], how = guide(lang), me = lv = { lang, turn: null, outAt: 0, empty: 0, stat: { said: 0, saved: 0, lost: 0 } };
     // id стороны — кто говорит: "ru" переводим на язык собеседника, и наоборот
     LIVE.start({
       key: key(), voice: opt.hv === "clone" ? "" : opt.hv,
-      sides: [{ id: "ru", code: X.code, hint: place + X.style + how.to }, { id: lang, code: "ru", hint: place + "Переводи на живой русский язык." + how.back }],
-      onState: (st, text) => { if (st === "off") { liveClose(me); if (lv === me) lv = null; if (text) toast(text); if (/лимит|прервался|не запустился/.test(text)) { manual = true; if (page === "talk" && root.isConnected) draw(); return; } } bar(st); },
+      sides: [{ id: "ru", code: X.code, hint: how.to }, { id: lang, code: "ru", hint: how.back }],
+      onState: (st, text) => { if (st === "off") { liveClose(me); if (lv === me) tally(me); if (lv === me) lv = null; if (text) toast(text); if (/лимит|прервался|не запустился/.test(text)) { manual = true; if (page === "talk" && root.isConnected) draw(); return; } } bar(st); },
       onLevel: level,
-      onIn: (id, t) => {
-        // оба канала слышат обоих: берём только речь на языке своей стороны, чужие слова в реплику не попадают
-        if (/\p{L}/u.test(t) && /[а-яё]/i.test(t) !== (id === "ru")) return;
-        if (me.item && me.item.from === id) { me.item.src += t; keepOpen(me); paint(me.item); }
-        else {
-          // хвост прошлой фразы, пришедший с опозданием, к новой не приклеиваем
-          if (Date.now() - (me.at || 0) > 4000) me.heard = { ru: "", [lang]: "" };
-          me.at = Date.now(); me.heard[id] = (me.heard[id] + t).slice(-600);
-        }
+      onEar: (what, u) => {
+        if (lv !== me) return;
+        if (what === "hear") { me.u = u; mark(me, "hear"); miss(false); return; }
+        me.stat.said++; mark(me, "wait"); setTimeout(() => check(me, u, u.end), WAIT);
       },
-      onOut: (id, t) => {
-        if (me.item && me.item.from !== id) liveClose(me);
-        if (!me.item) { me.item = { lang, from: id, src: me.heard[id].trimStart(), tr: "", state: "flow" }; me.heard = { ru: "", [lang]: "" }; add(me.item); }
-        me.item.tr += t; keepOpen(me); paint(me.item);
-      }
+      onIn: (id, text, code) => {
+        const l = langOf(text, code, lang); if (/\p{L}/u.test(text) && !l) return;
+        if (late(me)) { const t = me.save.turn = me.save.turn || blank(me); t.src[id] += text; if (l) t.votes[l] += text.length; return; }
+        // заговорил второй человек — это уже новая реплика
+        if (me.turn && me.turn.item && me.turn.item.tr && l && l !== me.turn.side && id === l) liveClose(me);
+        const t = me.turn || turnNew(me);
+        t.src[id] = (t.src[id] + text).slice(-900); if (l) t.votes[l] += text.length;
+        const own = parrot(me, t.src[id]); if (own !== !!t.echo && !(t.item && t.item.tr)) { t.echo = own; if (own && t.item) { remove(t.item); t.item = null; } }
+        keepOpen(me); decide(me);
+        if (t.item && t.item.tr && id === t.side) { t.item.src = t.src[id].trimStart(); paint(t.item); }
+      },
+      onOut: (id, text) => {
+        // запасной уже перевёл — живой опоздал; ещё нет — дальше ведёт живой
+        if (late(me)) { if (me.save.item.tr) return false; const s = me.save; s.stop(); me.save = null; me.turn = s.turn || blank(me); }
+        const t = me.turn || turnNew(me);
+        if (t.echo || t.side && id !== t.side && t.votes[t.side]) return false;
+        t.out[id] += text; t.at = t.at || Date.now(); keepOpen(me); decide(me);
+        if (t.item && id === t.side) { t.item.tr = t.out[id]; t.item.state = "flow"; me.outAt = Date.now(); if (me.sign !== "speak") mark(me, ""); paint(t.item); }
+      },
+      deny: id => late(me) && !!me.save.item.tr || !!(me.turn && me.turn.echo) || !!(me.turn && me.turn.side && id !== me.turn.side && me.turn.votes[me.turn.side]),
+      sure: () => { decide(me); return !me.turn || !!me.turn.side; }
     });
     bar("connect");
   }
   function keepOpen(me) { clearTimeout(me.t); me.t = setTimeout(() => liveClose(me), GAP); }
   function liveClose(me) {
     clearTimeout(me.t);
-    const it = me.item; if (!it) return;
-    me.item = null; it.src = it.src.replace(/\s+/g, " ").trim(); it.tr = it.tr.replace(/\s+/g, " ").trim();
+    const it = me.turn && me.turn.item; me.turn = null; if (!it) return;
+    it.src = it.src.replace(/\s+/g, " ").trim(); it.tr = it.tr.replace(/\s+/g, " ").trim();
     if (!it.tr) return remove(it);
-    it.state = "done"; paint(it); saveLog(it.lang); extras(it);
+    it.state = "done"; me.said = { tr: it.tr, at: Date.now() }; paint(it); saveLog(it.lang); extras(it);
   }
-  function liveOff() { const me = lv; lv = null; LIVE.stop(); if (me) liveClose(me); bar("off"); }
+  /* Страховка. Человек договорил, а живой канал перевода не дал: запись фразы уходит обычной модели Gemini,
+     она сама слышит, на каком языке сказано, и переводит. Молчания в ответ на речь быть не должно. */
+  function check(me, u, end) {
+    if (lv !== me || u.end !== end || u.done) return;             // фраза продолжилась
+    if (me.save && !me.save.item.tr) return setTimeout(() => check(me, u, end), 300); // ещё переводим предыдущую
+    if (me.turn && me.turn.echo) { u.done = true; return mark(me, ""); }
+    const turn = me.turn, it = turn && turn.item, words = it && it.src.trim().length > 1;
+    if (me.outAt > u.from + 300) { u.done = true; return mark(me, ""); }
+    // короткий стук и далёкий гул — не речь; если несколько раз подряд слов не нашлось, ждём более ясного голоса
+    if (!words && (u.n < 3 || u.n < 5 && u.loud < 8 || me.empty >= 3 && u.loud < 6)) return mark(me, "");
+    u.done = true;
+    const item = it || { lang: me.lang, from: "", src: "", tr: "", state: "wait" }, ear = LIVE.ear(); if (!ear) return;
+    const save = me.save = { u, turn, item, off: false, stop() { save.off = true; delete item.audio; if (item.ctl) item.ctl.abort(); } };
+    clearTimeout(me.t); me.turn = null;
+    item.audio = ear.wav(u); item.state = "wait"; item.live = () => lv === me && !save.off;
+    translate(item).then(() => {
+      if (save.off) return;
+      delete item.audio; if (me.save === save && !item.tr) me.save = null;
+      if (item.tr) { me.empty = 0; me.said = { tr: item.tr, at: Date.now() }; me.stat.saved++; mark(me, ""); return; }
+      remove(item); me.empty++;
+      if (lv === me && (words || u.loud > 5 && u.n > 7)) { me.stat.lost++; mark(me, "miss"); miss(true); } else mark(me, "");
+    });
+  }
+  // что сейчас происходит — словами под кнопкой, чтобы было видно: телефон слышит и работает
+  const SIGN = { hear: "Слышу вас…", wait: "Перевожу…", miss: "Не расслышал, повторите" };
+  function mark(me, s) {
+    if (lv !== me || me.sign === s) return; me.sign = s;
+    const n = root && $("#tkState", root), st = $("#tkOrb", root); if (!n || !st) return;
+    n.textContent = st.dataset.st === "listen" && SIGN[s] || BAR[st.dataset.st] || "";
+  }
+  let missT = 0, missed = false;
+  function miss(on) { clearTimeout(missT); if (missed === on) return; missed = on; if (on) { cur = null; missT = setTimeout(() => miss(false), 5000); } if (!cur) stage(); }
+  let last = null; // итог последнего разговора: сколько фраз услышано и сколько осталось без перевода
+  function tally(me) {
+    if (!me.stat.said) return; last = me.stat; const e = (LIVE.report() || {}).ear;
+    if (last.lost) oops("Переводчик", `из ${last.said} фраз не разобрано ${last.lost}` + (e ? `; шум ${(e.floor * 1000).toFixed(1)}, усиление ${e.gain.toFixed(1)}, эхо ${(e.coup * 100).toFixed(0)}%` : ""));
+  }
+  function liveOff() { const me = lv; if (me && me.save) me.save.stop(); lv = null; LIVE.stop(); if (me) tally(me); if (me) liveClose(me); miss(false); bar("off"); }
   // слова для изучения и пиньинь — в фоне, разговор их не ждёт
   async function extras(it) {
     const X = LANGS[it.lang], text = it.from === "ru" ? it.tr : it.src;
@@ -261,7 +363,7 @@ const TALK = (() => {
     }
     throw last;
   }
-  const BAR = { off: "Нажмите на микрофон", connect: "Подключаюсь…", listen: "Говорите, я слушаю", speak: "Перевожу", tap: "Коснитесь экрана" };
+  const BAR = { off: "Нажмите на микрофон", connect: "Подключаюсь…", listen: "Говорите, я слушаю", speak: "Звучит перевод", tap: "Коснитесь экрана" };
   let manual = false; // живой режим недоступен — показываем две кнопки
   function bar(st, soon) {
     if (!root || page !== "talk") return;
@@ -272,7 +374,7 @@ const TALK = (() => {
     b.dataset.st = live;
     b.innerHTML = ICON(live === "off" ? "mic" : live === "speak" ? "sound" : "stop");
     b.setAttribute("aria-label", live === "off" ? "Начать живой перевод" : "Остановить");
-    $("#tkState", root).textContent = BAR[live];
+    $("#tkState", root).textContent = live === "listen" && lv && SIGN[lv.sign] || BAR[live];
     level(0);
   }
   // громкость голоса поднимает волну; меняем только transform, без перерасчёта страницы
@@ -493,13 +595,16 @@ const TALK = (() => {
     st.dataset.to = !it || !it.tr ? "" : mine ? "you" : "me";
     // размер букв выбираем по длине всей фразы заранее и по ходу фразы обратно не увеличиваем
     const len = it ? Math.max(it.src.length, it.tr.length) : 0; if (it) it.sz = Math.max(it.sz || 0, len > 170 ? 2 : len > 80 ? 1 : 0);
+    st.dataset.sz = it ? it.sz : "";
     const say = (p, t, tr) => write(p, t, ("t " + (tr ? "tr " : "") + ["", "m", "s"][it ? it.sz : 0]).trim());
     const dots = it && it.state === "wait" ? "…" : "";
-    say(me, it ? (mine ? it.src : it.tr || dots) || "Говорите…" : "Говорите\nпо-русски", !it || !mine);
-    say(you, it ? (mine ? it.tr || dots : it.src) || L().say : L().intro, !it || mine);
+    say(me, it ? (mine ? it.src : it.tr || dots) || "Говорите…" : missed ? "Повторите,\nпожалуйста" : "Говорите\nпо-русски", !it || !mine);
+    say(you, it ? (mine ? it.tr || dots : it.src) || L().say : missed ? L().again : L().intro, !it || mine);
     put($(".st-you .rom", st), it && it.rom || "");
     put($(".st-me .note", st), !it ? "" : it.state === "err" ? it.err : it.note ? "Проверьте: " + it.note : "");
     $("#tkAgain", st).hidden = !it || it.state !== "err";
+    // очень длинная речь не помещается: на виду последние слова
+    if (it && it.sz === 2) $$(".st-me, .st-you", st).forEach(b => { if (b.scrollHeight > b.clientHeight + 4) b.scrollTop = b.scrollHeight; });
   }
 
   /* ---------- слова из разговоров ---------- */
@@ -793,7 +898,7 @@ const TALK = (() => {
   function soundReport() {
     const x = LIVE.report(); if (!x) return "";
     const f = n => n.toFixed(1).replace(".", ",") + " с";
-    return `<details class="card"><summary>Проверка звука</summary><p class="muted">Последний разговор: фраз ${x.phrases}, голоса ${f(x.sec)}. Прерывался: ${x.breaks} раз. Самая долгая задержка сети: ${f(x.maxGap)}. Запас: ${f(x.need)}, ожидание ${f(x.gap)}. Убрано тишины: ${f(x.cut)}. Не дошло с микрофона: ${f(x.lost)}.</p></details>`;
+    return `<details class="card"><summary>Проверка звука</summary><p class="muted">Последний разговор: фраз ${x.phrases}, голоса ${f(x.sec)}. Прерывался: ${x.breaks} раз. Самая долгая задержка сети: ${f(x.maxGap)}. Запас: ${f(x.need)}, ожидание ${f(x.gap)}. Убрано тишины: ${f(x.cut)}. Не дошло с микрофона: ${f(x.lost)}.${last ? ` Услышано фраз: ${last.said}, запасной перевод выручил: ${last.saved}, не разобрано: ${last.lost}.` : ""}${x.ear ? ` Шум вокруг: ${(x.ear.floor * 1000).toFixed(1)}, усиление голоса: ${x.ear.gain.toFixed(1)}, свой голос слышен: ${(x.ear.coup * 100).toFixed(0)}%, уступал собеседнику: ${x.ear.barges}.` : ""}</p></details>`;
   }
   function setPage(box) {
     const vs = voices(opt.lang);
@@ -839,7 +944,10 @@ const TALK = (() => {
         <button class="tk-ib" id="tkFace" aria-label="Повернуть к собеседнику">${ICON("faces")}</button></div></div></div>`;
     cur = null; stage();
     $("#tkPair", box).onclick = pickLang;
-    $("#tkWho", box).onclick = pickWho; paintWho();
+    // нижняя панель бывает разной высоты: текст заканчивается над ней
+    const bot = $(".st-bot", box), stg = $(".st", box), fit = () => stg.style.setProperty("--bot", bot.offsetHeight + "px");
+    fit(); if (window.ResizeObserver) new ResizeObserver(fit).observe(bot);
+    $("#tkWho", box).onclick = $("#tkGuest", box).parentElement.onclick = pickWho; paintWho(); // на маленьком экране кнопки «С кем говорю» нет, вместо неё имя собеседника
     $$("[data-to]", box).forEach(b => { if (b.tagName === "BUTTON") b.onclick = go2(b.dataset.to); });
     $("#tkAgain", box).onclick = () => cur && translate(cur);
     // нажатие на перевод — прозвучит ещё раз
