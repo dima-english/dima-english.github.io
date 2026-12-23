@@ -1,98 +1,46 @@
-/* Свои рисунки вместо смайликов: персонажи, сцена главного экрана, значки тем. Всё — SVG, без загрузок из сети.
-   ART.person("dima", { look: 1 }) — по пояс, viewBox 240×260; look: -1 смотрит влево, 1 вправо.
-   ART.face("dima") — то же в круге, для аватаров. ART.topic("🏠") — значок темы. */
+/* Картинки приложения: люди и пейзаж лежат в папке img, значки тем нарисованы здесь.
+   ART.bust("dima", { look: 1 }) — по пояс; look: -1 — смотрит влево. Поверх лица лежат ещё два кадра: закрытые глаза (класс blink) и открытый рот (класс say).
+   ART.face("dima") — аватар в круге. Собеседники: vi-f, vi-m, zh-f, zh-m, en-f, en-m (язык и пол).
+   ART.trail(states, who) — пейзаж главного экрана с тропой к вершине. ART.wide() — широкий пейзаж без тропы. */
 const ART = (() => {
-  let uid = 0;
-  const person = PEOPLE_ART, BG = { dima: ["#FFE9C9", "#F9C795"], anya: ["#FBEFD2", "#C9DDB4"], guest: ["#FFE3D0", "#F2B79C"] };
-  const bust = (k, o) => `<svg class="bust" viewBox="0 0 240 260" aria-hidden="true">${person(k, o)}</svg>`;
-  const face = k => { const id = "fc" + ++uid; return `<svg class="face" viewBox="0 0 120 120" aria-hidden="true"><clipPath id="${id}"><circle cx="60" cy="60" r="60"/></clipPath><linearGradient id="${id}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${BG[k][0]}"/><stop offset="1" stop-color="${BG[k][1]}"/></linearGradient><g clip-path="url(#${id})"><path d="M0 0h120v120H0z" fill="url(#${id}b)"/><g transform="translate(-18 1) scale(.65)">${person(k)}</g></g></svg>`; };
+  // sync: картинка появляется вместе с экраном, а не кадром позже
+  const pic = (f, cls) => `<img class="${cls}" src="img/${f}.webp" alt="" draggable="false" decoding="sync">`;
+  const bust = (k, o = {}) => `<span class="bust${o.look < 0 ? " flip" : ""}" data-k="${k}" aria-hidden="true">${pic(k, "b0")}${pic(k + "-b", "lid")}${pic(k + "-m", "mB")}</span>`;
+  const face = k => pic(k + "-f", "face f-" + k);
+  // пейзаж есть в трёх вариантах: день, вечер, ночь; верх неба прозрачный, под ним цвет времени суток из style.css
+  const hour = f => f + ({ dusk: "-dusk", night: "-night" }[document.documentElement.dataset.sky] || "");
+  const wide = () => pic(hour("land-h"), "land pnt"), tall = () => pic(hour("land-v"), "pnt");
+  // заранее раскодировать, чтобы первое открытие экрана не подвисало
+  const warm = list => Promise.all(list.flatMap(k => /^land/.test(k) ? [hour(k)] : [k, k + "-b", k + "-m", k + "-f"]).map(f => { const i = new Image(); i.src = `img/${f}.webp`; return i.decode().catch(() => {}); }));
 
-  /* Горы. Свет падает справа, где солнце: правый склон светлый, левый в тени, чем дальше, тем больше дымки.
-     Весь курс — одна тропа к вершине: каждая тема — шаг, пройденное светится, на текущем шаге портрет, наверху флаг.
-     Рисунок случайный, но всегда одинаковый. */
-  const rnd = seed => () => (seed = (seed * 16807 + 11) % 2147483647) / 2147483647;
-  const f1 = v => +v.toFixed(1), P = a => a.map(p => f1(p[0]) + " " + f1(p[1])).join("L");
-  // одна гора: x, y — вершина, hw — полуширина, b — подножие
-  function mount(x, y, hw, b, c, seed) {
-    const R = rnd(seed * 911 + 7), H = b - y, n = 14; for (let k = 0; k < 4; k++) R();
-    const side = m => { const a = [[x, y]]; for (let k = 1; k <= n; k++) { const t = k / n; a.push([x + m * hw * (Math.pow(t, 1.12) + (k < n ? (R() - .5) * .07 : 0)), y + H * (t + (k < n ? (R() - .5) * .035 : 0))]); } return a; };
-    const L = side(-1), G = side(1), S = [[x, y]];
-    for (let k = 1; k <= n; k++) { const t = k / n; S.push([x + hw * ((k % 2 ? .1 : -.05) * (.4 + t) + (R() - .5) * .07 + t * .06), y + H * t]); }
-    const at = (a, t) => { const q = t * n, k = Math.min(n - 1, q | 0), d = q - k; return [a[k][0] + (a[k + 1][0] - a[k][0]) * d, a[k][1] + (a[k + 1][1] - a[k][1]) * d]; };
-    let o = `<path d="M${P(L)}L${P(S.slice().reverse())}z" fill="${c.shade}"/><path d="M${P(S)}L${P(G.slice().reverse())}z" fill="${c.lit}"/>`;
-    // отроги: от гребня вниз, на светлой стороне тень, на тёмной свет
-    [[1, .2, .62, .5], [1, .4, .86, .42], [1, .56, 1, .62], [-1, .16, .58, .5], [-1, .36, .84, .45], [-1, .54, 1, .66]].forEach(([m, t0, t1, u]) => {
-      const a = at(S, t0), e = at(S, t1), g = at(m > 0 ? G : L, t1), z = [e[0] + (g[0] - e[0]) * u, e[1]], mid = [(a[0] + z[0]) / 2 + m * hw * .03, (a[1] + z[1]) / 2 - H * .02], w = hw * .13;
-      o += `<path d="M${P([a, mid, z, [z[0] - m * w * 1.300, z[1] + H * .01], [mid[0] - m * w * .5, mid[1] + H * .06]])}z" fill="${m > 0 ? c.shade : c.lit}" opacity="${m > 0 ? .5 : .28}"/>`;
-    });
-    if (c.snow) {
-      const cap = (E, m) => { const top = [], low = [], K = 7, h = c.snow; for (let k = 0; k <= K; k++) top.push(at(E, k / K * h)); const e = at(E, h), v = at(S, h * .92);
-        for (let k = 1; k < 6; k++) { const t = k / 6; low.push([e[0] + (v[0] - e[0]) * t, e[1] + (v[1] - e[1]) * t + H * (k % 2 ? .06 : -.05) * (.7 + R() * .6)]); }
-        const sp = []; for (let k = K; k > 0; k--) sp.push(at(S, k / K * h * .92)); return `<path d="M${P(top.concat(low, sp))}z" fill="${m > 0 ? "#FFFBF2" : "#C9D3DF"}"/>`; };
-      o += cap(L, -1) + cap(G, 1);
+  /* Тропа идёт по нарисованной дороге, а за лесом поднимается на гору. Точки сняты с картинки (756×1344).
+     Весь курс — одна тропа: каждая тема — шаг, пройденное светится, на текущем шаге портрет, наверху флаг. */
+  const W = 756, H = 1344, ROAD = [[205, 1022], [262, 1002], [330, 985], [402, 972], [452, 950], [446, 928], [398, 916], [330, 912], [283, 905], [264, 890], [292, 876], [350, 868], [400, 860], [424, 843], [396, 830], [356, 822], [344, 811], [370, 803], [404, 795], [414, 786],
+    [416, 760], [402, 728], [418, 696], [396, 664], [424, 632], [392, 602], [420, 574], [388, 548], [408, 522], [380, 500], [396, 478], [386, 462], [391, 449]];
+  const line = (() => { // плавная кривая через точки
+    const out = [], n = ROAD.length, at = k => ROAD[Math.max(0, Math.min(n - 1, k))];
+    for (let k = 0; k < n - 1; k++) for (let s = 0; s < 8; s++) {
+      const t = s / 8, [a, b, c, d] = [at(k - 1), at(k), at(k + 1), at(k + 2)], f = j => .5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t);
+      out.push([f(0), f(1)]);
     }
-    return o;
+    out.push(ROAD[n - 1]);
+    // вблизи шаг длиннее, вдали короче: так тропа уходит вглубь
+    let sum = 0; const len = out.map((p, k) => k ? sum += Math.hypot(p[0] - out[k - 1][0], p[1] - out[k - 1][1]) / near(p[1]) : 0);
+    return out.map((p, k) => [...p, len[k] / sum]);
+  })();
+  function near(y) { return .24 + .76 * Math.max(0, Math.min(1, (y - 780) / 240)); }
+  const spot = t => { let k = 1; while (k < line.length - 1 && line[k][2] < t) k++; const a = line[k - 1], b = line[k], q = Math.max(0, Math.min(1, (t - a[2]) / (b[2] - a[2] || 1))); return [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q]; };
+  const f1 = v => +v.toFixed(1);
+  function trail(states, who) {
+    const n = states.length, cur = states.indexOf(1), done = cur < 0 ? (states.every(x => x === 2) ? n : 0) : cur; let s = `<path d="M${line.map(p => f1(p[0]) + " " + f1(p[1])).join("L")}" fill="none" stroke="#FFF6E4" stroke-opacity=".5" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 9"/>`;
+    const cut = t => "M" + line.filter(p => p[2] < t).map(p => f1(p[0]) + " " + f1(p[1])).concat([spot(t).map(f1).join(" ")]).join("L");
+    if (done) s += `<path d="${cut(done / n)}" fill="none" stroke="#FF9A52" stroke-opacity=".35" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/><path d="${cut(done / n)}" fill="none" stroke="#FFC58A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`;
+    for (let k = n - 1; k >= 0; k--) { const [x, y] = spot(k / n), r = 3.4 + 5.6 * near(y); s += `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(r)}" fill="${k < done ? "#FFF3DC" : "#FFFBF2"}" fill-opacity="${k < done ? 1 : .82}" stroke="${k < done ? "#EE7A3A" : "#6B5A3C"}" stroke-opacity="${k < done ? 1 : .55}" stroke-width="${f1(r * .4)}"/>`; }
+    const [tx, ty] = ROAD[ROAD.length - 1];
+    s += `<path d="M${tx} ${ty}v-46" stroke="#5B4030" stroke-width="4" stroke-linecap="round"/><path d="M${tx + 2} ${ty - 45}c11-5 19 6 33 0l-6 12 6 12c-14 6-22-5-33 0z" fill="#E4513F"/>`;
+    const p = cur >= 0 ? spot(cur / n) : null;
+    return `<div class="vista"><div class="l-hill">${tall()}<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${s}</svg>${p ? `<span class="pin" style="left:${f1(p[0] / W * 100)}%;top:${f1(p[1] / H * 100)}%"><i></i>${face(who)}</span>` : ""}</div></div>`;
   }
-  // ель: ярусы с опущенными лапами, правая сторона светлее
-  function fir(x, y, h, R) {
-    const w = h * (.2 + R() * .06), T = [0, .3, .52, .76, 1]; let l = `M${f1(x)} ${f1(y - h)}`, back = "";
-    for (let k = 1; k < 5; k++) { const yy = y - h + h * T[k] * .93, ww = w * (.32 + k * .19); l += `L${f1(x - ww)} ${f1(yy + h * .03)}L${f1(x - ww * .45)} ${f1(yy - h * .02)}`; back = `L${f1(x + ww * .45)} ${f1(yy - h * .02)}L${f1(x + ww)} ${f1(yy + h * .03)}` + back; }
-    // справа налево собрано снизу вверх
-    let rt = ""; for (let k = 4; k > 0; k--) { const yy = y - h + h * T[k] * .93, ww = w * (.32 + k * .19); rt += `L${f1(x + ww * .45)} ${f1(yy - h * .02)}L${f1(x + ww)} ${f1(yy + h * .03)}L${f1(x + ww * .3)} ${f1(yy - h * .12)}`; }
-    const st = `L${f1(x - w * .1)} ${f1(y)}V${f1(y + h * .06)}H${f1(x + w * .1)}V${f1(y)}`;
-    return [l + st + rt + "z", `M${f1(x)} ${f1(y - h)}L${f1(x)} ${f1(y - h * .05)}` + rt + "z"];
-  }
-  // холм: плавная линия, лес по гребню густеет рощами
-  function hill(w, h, y, amp, c, seed, th, dens) {
-    const R = rnd(seed * 577 + 31); for (let k = 0; k < 4; k++) R();
-    const a = R() * 6, b = R() * 6, fy = x => y - amp * (.6 * Math.sin(x / w * 4.1 + a) + .3 * Math.sin(x / w * 9.3 + b) + .1 * Math.sin(x / w * 21 + a)), id = "hl" + ++uid;
-    let d = `M-20 ${f1(fy(-20))}`; for (let x = -10; x <= w + 20; x += 10) d += `L${x} ${f1(fy(x))}`;
-    let dark = "", lit = "";
-    for (let x = -8; x < w + 8; x += th * (.26 + R() * .3)) {
-      const g = .5 + .5 * Math.sin(x / w * 13 + b * 2); if (R() > dens * (.25 + g)) continue;
-      const q = th * (.55 + R() * .55) * (.7 + g * .4), t = fir(x, fy(x) + th * .16 + R() * th * .2, q, R); dark += t[0]; lit += t[1];
-    }
-    return `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></linearGradient><path d="${dark}" fill="${c[2]}"/><path d="${lit}" fill="${c[3]}" opacity=".75"/><path d="${d}V${h}H-20z" fill="url(#${id})"/><path d="${d}" fill="none" stroke="#FFF3D0" stroke-opacity=".28" stroke-width="1.200"/>`;
-  }
-  const haze = (w, y, h, o) => { const id = "hz" + ++uid; return `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--sky2)" stop-opacity="0"/><stop offset="1" style="stop-color:var(--sky2)" stop-opacity="${o}"/></linearGradient><path d="M-20 ${f1(y)}H${w + 20}V${f1(y + h)}H-20z" fill="url(#${id})"/>`; };
-  const cloud = (x, y, k, o) => `<path transform="translate(${x} ${y}) scale(${k})" opacity="${o}" d="M-44 8C-52 8-54-2-45-4-45-14-31-18-24-11-19-24 2-25 8-12 16-20 31-15 30-4 41-6 48 6 38 8z" fill="#FFFDF8"/>`;
-  const FAR = { lit: "#DCD3BC", shade: "#B9C2B8" }, MID = { lit: "#C3C7A3", shade: "#8FA998" }, TOP = { lit: "#C9B892", shade: "#7F9A90", snow: .36 };
-  const H1 = ["#9DBB86", "#BFD0A3", "#7FA578", "#A9C48C"], H2 = ["#6A9C73", "#86AE7E", "#4C8466", "#7FAE77"], H3 = ["#3B7C5F", "#4C8A67", "#2A664F", "#5A9670"], H4 = ["#1F5142", "#1C4A3B", "#1A4537", "#347058"];
-
-  // o: { w, h, top: вершина, ground: передний план, states: [2, 1, 0], sun: [x, y, r], who }
-  const memo = new Map();
-  function land(o) {
-    const k = JSON.stringify(o); if (!memo.has(k)) memo.set(k, draw(o));
-    return memo.get(k);
-  }
-  function draw(o) {
-    const { w, h, top, ground } = o, H = ground - top, id = "ld" + ++uid, X = w * .56, y = k => top + H * k, z = Math.max(.5, H / 240);
-    let g = mount(w * .1, y(.3), w * .3, y(.8), FAR, 3) + mount(w * .92, y(.24), w * .32, y(.8), FAR, 5) + mount(w * .34, y(.36), w * .22, y(.8), FAR, 8) + haze(w, y(.4), H * .4, .85)
-      + mount(w * .24, y(.3), w * .3, y(.86), MID, 11) + mount(w * .86, y(.34), w * .28, y(.86), MID, 14) + mount(X, top, w * .4, y(.9), TOP, 21) + haze(w, y(.42), H * .42, .8)
-      + hill(w, h, y(.64), H * .05, H1, 2, 15 * z, .8) + haze(w, y(.66), H * .14, .4) + hill(w, h, y(.76), H * .055, H2, 5, 22 * z, .8) + hill(w, h, y(.88), H * .05, H3, 9, 30 * z, .7);
-    const front = hill(w, h, y(1), H * .035, H4, 12, 44 * z, .4);
-    let trail = "", pin = "";
-    if (o.states) {
-      const n = o.states.length, cur = o.states.indexOf(1), done = cur < 0 ? (o.states.every(x => x === 2) ? n : 0) : cur, sub = 10;
-      // чем выше, тем меньше шаг и уже петли — так тропа уходит вдаль
-      const pt = t => { const v = 1 - Math.pow(1 - t, 1.350); return [w * .3 + (X - w * .3) * v + Math.sin(v * 13.200) * w * .2 * Math.pow(1 - v, .9), y(.985) - (y(.985) - top - 3) * v]; };
-      const seg = (a, b) => { const q = []; for (let k = 0; k <= sub; k++) q.push(pt(a + (b - a) * k / sub)); return "M" + P(q); };
-      for (let k = 0; k < n; k++) { const t = k / n, sw = f1(4.500 * (1 - t) + 1.300), d = seg(t, (k + 1) / n); trail += `<path d="${d}" fill="none" stroke="#5B4A2C" stroke-opacity=".22" stroke-width="${f1(sw + 2)}" stroke-linecap="round" transform="translate(0 1)"/><path d="${d}" fill="none" stroke="${k < done ? "#FFA25E" : "#FFF6E4"}" stroke-width="${sw}" stroke-linecap="round"/>`; }
-      for (let k = 0; k < n; k++) { const q = pt(k / n), rr = 4.200 * (1 - k / n) + 1.300; trail += `<circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="${f1(rr)}" fill="${k < done ? "#FFF6E4" : "#D9C8A0"}" stroke="${k < done ? "#F07E3E" : "#8C7B54"}" stroke-width="${f1(rr * .42)}"/>`; }
-      trail += `<path d="M${f1(X)} ${f1(top + 2)}v-24" stroke="#5B4030" stroke-width="2" stroke-linecap="round"/><path d="M${f1(X + 1)} ${f1(top - 22)}c6-3 10 3 17 0l-3 6 3 6c-7 3-11-3-17 0z" fill="#E4513F"/>`;
-      if (cur >= 0 && o.who) { const q = pt(cur / n), px = Math.max(34, Math.min(w - 34, q[0])); pin = `<ellipse cx="${f1(px)}" cy="${f1(q[1] + 1)}" rx="9" ry="3" fill="#23332B" opacity=".3"/><g transform="translate(${f1(px)} ${f1(q[1])})"><path d="M0 0C-7-10-26-17-26-38a26 26 0 0 1 52 0C26-17 7-10 0 0z" fill="#fff"/><svg x="-22.500" y="-60.500" width="45" height="45" viewBox="0 0 120 120">${face(o.who)}</svg></g>`; }
-    }
-    const s = o.sun ? `<radialGradient id="${id}g"><stop offset="0" style="stop-color:var(--sun1)" stop-opacity=".8"/><stop offset=".4" style="stop-color:var(--sun1)" stop-opacity=".28"/><stop offset="1" style="stop-color:var(--sun1)" stop-opacity="0"/></radialGradient><linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--sun1)"/><stop offset="1" style="stop-color:var(--sun2)"/></linearGradient><circle cx="${o.sun[0]}" cy="${o.sun[1]}" r="${o.sun[2] * 3.200}" fill="url(#${id}g)"/><circle cx="${o.sun[0]}" cy="${o.sun[1]}" r="${o.sun[2]}" fill="url(#${id}s)"/>${cloud(o.sun[0] + 34, o.sun[1] + 24, .8, .85)}${cloud(w * .16, top + 20, .75, .7)}<path d="M${f1(w * .3)} ${f1(top - 6)}q5-5 8 0 4-5 8 0M${f1(w * .37)} ${f1(top + 7)}q4-4 6 0 3-4 6 0" fill="none" stroke="#6B6A5C" stroke-width="1.400" stroke-linecap="round" opacity=".7"/>` : "";
-    // солнце и горы — разные слои: при наклоне телефона они сдвигаются по-разному, и появляется глубина
-    const layer = (cls, x) => `<svg class="land ${cls}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${x}</svg>`;
-    return (s ? layer("l-sun", s) : "") + layer("l-hill", g + front + trail + pin);
-  }
-  // пейзаж переводчика: дальние горы за спинами собеседников и лес перед ними
-  const strip = x => `<svg viewBox="0 0 390 130" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${x}</svg>`;
-  const live = [
-    strip(mount(40, 40, 110, 120, FAR, 3) + mount(330, 34, 120, 120, FAR, 5) + haze(390, 60, 60, .8) + mount(196, 16, 130, 124, TOP, 21) + haze(390, 58, 62, .85) + hill(390, 130, 96, 7, H1, 2, 13, .8)),
-    strip(hill(390, 130, 108, 5, H2, 5, 17, .8) + hill(390, 130, 121, 4, ["#2F6E55", "#2F6E55", "#275F4A", "#4C8A67"], 9, 22, .55))
-  ];
 
   // значки тем: линия + мятная заливка (класс m)
   const T = {
@@ -133,5 +81,5 @@ const ART = (() => {
     "🏆": '<path class="m" d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8.500 20.500h7"/>'
   };
   const topic = e => T[e] ? `<svg class="tp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[e]}</svg>` : e;
-  return { bust, face, land, live, topic };
+  return { bust, face, wide, tall, trail, warm, topic };
 })();

@@ -37,6 +37,7 @@ const TALK = (() => {
   const NAMES = { parent: ["мужчина, как отец", "женщина, как мама"], older: ["мужчина постарше", "женщина постарше"], young: ["парень помладше", "девушка помладше"] };
   const whoName = () => (NAMES[who.age] || [AGES[who.age].m, AGES[who.age].f])[who.f ? 1 : 0].toLowerCase();
   const guest = () => who && who.f ? "Собеседница" : "Собеседник";
+  const guestPic = () => opt.lang + (who && !who.f ? "-m" : "-f");
   const MOOD = " Сохраняй настроение говорящего: шутку, радость, просьбу, раздражение; не сглаживай и не усиливай.";
   // указания переводчику: to — как обращаться к собеседнику, back — как передавать его речь по-русски
   function manner(lang) {
@@ -795,8 +796,8 @@ const TALK = (() => {
       <div class="st-top"><button class="tk-pair" id="tkPair" aria-label="Выбрать язык">${L().name} ${ICON("down")}</button>
         ${[["log", "list", "Прошлые фразы"], ["words", "book", "Мои слова"], ["set", "gear", "Настройки"]].map(([p, i, t]) => `<button class="tk-ib" data-to="${p}" aria-label="${t}">${ICON(i)}</button>`).join("")}</div>
       <div class="st-move">
-        <div class="st-you"><div><div class="st-who">${ART.face("guest")}<span id="tkGuest">${guest()}</span></div><p class="t"></p><p class="rom"></p></div></div>
-        <div class="rg">${ART.live[0]}</div><div class="st-cast">${ART.bust(ME, { look: 1 })}${ART.bust("guest", { look: -1 })}</div><div class="rg">${ART.live[1]}</div><div class="st-red"></div>
+        <div class="st-you"><div><div class="st-who">${ART.face(guestPic())}<span id="tkGuest">${guest()}</span></div><p class="t"></p><p class="rom"></p></div></div>
+        <div class="rg">${ART.wide()}</div><div class="st-cast">${ART.bust(ME, { look: 1 })}${ART.bust(guestPic(), { look: -1 })}</div><div class="st-red"></div>
         <div class="st-me"><div class="st-who">${ART.face(ME)}${PEOPLE[ME].name}</div><p class="t"></p><p class="note"></p><button class="btn" id="tkAgain" hidden>Повторить</button></div>
         ${hands ? `<div class="tk-halo" id="tkHalo"></div><button id="tkOrb" class="tk-orb"></button>` : ""}
       </div>
@@ -842,6 +843,8 @@ const TALK = (() => {
     const b = root && $("#tkWho", root); if (!b) return;
     b.innerHTML = (who ? `С кем говорю: <b>${whoName()}</b>` : "С кем говорю?") + ICON("down");
     $("#tkGuest", root).textContent = guest();
+    // выбрали «он» или «она» — на экране тот же человек
+    const g = $(".st-cast .bust:last-child", root); if (g && g.dataset.k !== guestPic()) { g.outerHTML = ART.bust(guestPic(), { look: -1 }); $(".st-you .face", root).outerHTML = ART.face(guestPic()); }
   }
   // одно нажатие задаёт и возраст, и пол
   function pickWho() {

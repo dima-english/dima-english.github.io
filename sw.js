@@ -1,18 +1,25 @@
 // Офлайн-кэш курса. При изменении файлов курса увеличьте версию.
-const CACHE = "eng-a1-v13";
-const FILES = ["./", "index.html", "style.css", "icons.js", "people.js", "art.js", "course.js", "stories.js", "packs.js", "live.js", "talk.js", "role.js", "play.js", "app.js", "pwa.js", "icon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-180.png", "manifest.webmanifest"];
+const CACHE = "eng-a1-v14";
+const FILES = ["./", "index.html", "style.css", "icons.js", "art.js", "course.js", "stories.js", "packs.js", "live.js", "talk.js", "role.js", "play.js", "app.js", "pwa.js", "icon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-180.png", "manifest.webmanifest"];
+
+// Картинки меняются редко, поэтому лежат отдельно и при обновлении приложения заново не качаются. Поменяли картинку — увеличьте версию.
+const ART = "eng-a1-img-1";
+const PEOPLE = ["dima", "anya", "vi-f", "vi-m", "zh-f", "zh-m", "en-f", "en-m"];
+const PICS = PEOPLE.flatMap(k => [k, k + "-b", k + "-m", k + "-f"]).concat(["land-v", "land-h"].flatMap(k => [k, k + "-dusk", k + "-night"])).map(k => "img/" + k + ".webp");
+const pics = () => caches.open(ART).then(c => Promise.all(PICS.map(u => c.match(u).then(r => r || c.add(u)))));
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(Promise.all([caches.open(CACHE).then(c => c.addAll(FILES)), pics()]).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== ART).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 // Сначала сеть (чтобы обновления приходили сразу). Если сеть молчит дольше 4 секунд
 // или её нет — отдаём из кэша, чтобы приложение не «висело» при плохом интернете.
 self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
+  if (/\/img\/[^/]+\.webp$/.test(new URL(req.url).pathname)) return e.respondWith(caches.match(req, { ignoreSearch: true }).then(r => r || fetch(req)));
   e.respondWith(new Promise(resolve => {
     let done = false;
     const fromCache = () => caches.match(req, { ignoreSearch: true });

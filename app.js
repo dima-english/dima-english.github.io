@@ -741,7 +741,7 @@ sky(); setInterval(sky, 60000);
   const step = () => {
     const p = $(".poster"); now += (want - now) * .07;
     if (!p || Math.abs(want - now) < .004) { run = false; return; }
-    const a = $(".l-sun", p), b = $(".l-hill", p); if (a) a.style.transform = `translate3d(${(-now * 14).toFixed(2)}px,0,0)`; if (b) b.style.transform = `translate3d(${(now * 7).toFixed(2)}px,0,0) scale(1.05)`;
+    const b = $(".l-hill", p); if (b) b.style.transform = `translate3d(${(now * 7).toFixed(2)}px,0,0) scale(1.05)`;
     requestAnimationFrame(step);
   };
   addEventListener("deviceorientation", e => {
@@ -768,7 +768,7 @@ function warm() {
   const abc = "АБВГДЕабвгдежзийклмнопрстуфхцчшщыьэюя 0123456789 abcdefghijklmnop";
   const jobs = "46/600/-.05 42/600/-.045 40/750/-.025 38/600/-.04 36/600/-.045 34/600/-.045 31/600/-.045 27/600/-.045 27/700/-.03 21/650/0 18/600/0 18/700/0 17/600/0 17/500/0 17/650/0 17/700/0 16/600/0 16/500/0 15/600/0 15/500/0 14/650/0 14/600/0 13/700/0 12/600/0 12/500/0 12/400/0"
     .split(" ").map(k => () => { const [z, w, l] = k.split("/"); box.innerHTML = `<p style="font-size:${z}px;font-weight:${w};letter-spacing:${l}em">${abc}</p>`; });
-  jobs.push(() => { box.innerHTML = ART.land({ w: 390, h: 150, top: 20, ground: 96 }) + ART.bust(ME); });
+  jobs.push(() => { ART.warm(["land-h", ME]); }, () => { if (TALK.on()) ART.warm([TALK.lang() + "-f"]); });
   jobs.push(() => { if (TALK.on() && LIVE.ok()) LIVE.warm(); }); // звук переводчика тоже готовим в паузе
   const next = () => { const j = jobs.shift(); if (!j) return box.remove(); j(); void box.offsetHeight; requestIdleCallback(next, { timeout: 2000 }); };
   document.fonts.ready.then(() => requestIdleCallback(next, { timeout: 2000 }));
@@ -812,8 +812,8 @@ function homeView() {
   const doneAll = myLessons.filter(l => isDone(l.id)).length;
   const floorU = UNITS.filter(visible), doneU = floorU.filter(u => unitDone(u) === u.lessons.length).length;
   const sect = (title, list) => `<h3 class="sec">${title}</h3>` + list.map(unitCard).join("");
-  $("#app").innerHTML = `<section class="poster">
-      ${ART.land({ w: 390, h: 620, states: floorU.map(u => unitDone(u) === u.lessons.length ? 2 : nl && nl.u === u ? 1 : 0), top: 262, ground: 478, sun: [322, 232, 32], who: ME })}
+  $("#app").innerHTML = `<section class="poster${nl && nl.u.title.length > 22 ? " long" : ""}${nl && nl.u.title.length > 36 ? " xl" : ""}">
+      ${ART.trail(floorU.map(u => unitDone(u) === u.lessons.length ? 2 : nl && nl.u === u ? 1 : 0), ME)}
       ${topBar()}
       <div class="po-t">${nl ? `<div class="kicker">${esc(nl.title)}</div><h1>${esc(nl.u.title)}</h1>` : `<h1>Вершина ваша: курс пройден</h1>`}</div>
       <div class="po-b"><p>${doneU ? `Пройдено тем: ${doneU} из ${floorU.length}` : "Каждая тема приближает к вершине"}</p>
@@ -828,10 +828,10 @@ function homeView() {
       <li>Тему закрывает тест на 80 %. Не сдали — повторите и попробуйте снова.</li></ol>
       <button class="btn" id="introOk">Понятно, начинаем</button></div>` : ""}
     ${due && !revFirst ? `<div class="card rev-mini" id="revMini"><div><b>${due ? due + " на повторение" : "Повторение сделано ✓"}</b><small>${due ? "Сначала повторите — так слова не забываются" : "Новые слова для повторения появятся завтра"}</small></div><span class="arrow">›</span></div>` : ""}
-    ${TALK.on() ? `<button class="duo" id="tTalk">${ART.land({ w: 360, h: 260, top: 74, ground: 196 })}<b>${{ vi: "Xin chào", en: "Hello", zh: "你好" }[TALK.lang()]}</b><b>Здравствуйте</b><i>${ICON("mic")}</i></button>` : ""}
+    ${TALK.on() ? `<button class="duo" id="tTalk">${ART.wide()}<b>${{ vi: "Xin chào", en: "Hello", zh: "你好" }[TALK.lang()]}</b><b>Здравствуйте</b><i>${ICON("mic")}</i></button>` : ""}
     ${TALK.on() && (ph = TALK.phrases()).n ? `<button class="pics ph-home" id="phOpen"><b>Урок из ваших фраз<small>«${esc(ph.ex)}»${ph.n > 1 ? " и ещё " + (ph.n - 1) : ""}</small></b>${ICON("next")}</button>` : ""}
     ${TALK.on() ? `<button class="pics rl-home" id="rlOpen"><b>Поговорить с ИИ<small>Рынок, кафе, аптека: говорите сами, без переводчика</small></b>${ICON("next")}</button>` : ""}
-    <button class="pics" id="plOpen"><span>🐘🍉🚀</span><b>Слова с картинками</b>${ICON("next")}</button>
+    <button class="pics" id="plOpen"><b>Слова с картинками</b>${ICON("next")}</button>
     ${allUnits ? sect("Основной курс", CORE) + sect("Моя жизнь", UNITS.filter(u => u.life && visible(u))) + sect("Финал", UNITS.filter(u => u.final))
       : sect("Сейчас учим", nowUnits())}
     <button class="btn" id="allU">${allUnits ? "Свернуть список" : "Все темы курса"}</button>`;
@@ -920,7 +920,7 @@ function meView() {
   const syncTxt = !API ? "Таблица ещё не подключена — прогресс только на этом устройстве"
     : SYNC.ok && SYNC.at ? "Сохранено в таблице · " + new Date(SYNC.at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
     : SYNC.ok ? "Соединяюсь с таблицей…" : "Нет связи с таблицей — прогресс сохранится, когда появится интернет";
-  $("#app").innerHTML = `<div class="me-top"><i></i>${ART.land({ w: 390, h: 150, top: 20, ground: 96 })}${ART.bust(ME)}</div><div class="me-n"><h1>${PEOPLE[ME].name}</h1><p>${syncTxt}</p></div>
+  $("#app").innerHTML = `<div class="me-top">${ART.wide()}${ART.bust(ME)}</div><div class="me-n"><h1>${PEOPLE[ME].name}</h1><p>${syncTxt}</p></div>
     <div class="nums">
     <div class="stats3"><div><b>${S.xp}</b>опыта</div><div><b>${streakNow()}</b>дней подряд</div><div><b>${passed}</b>тем сдано</div></div>
     <div class="stats3"><div><b>${learnedCount("w")}</b>слов выучено</div><div><b>${learnedCount("p")}</b>фраз</div><div><b>${LESSONS.filter(l => isDone(l.id)).length}</b>уроков</div></div></div>
@@ -1072,7 +1072,7 @@ function showLogin(note) {
 function drawLogin() {
   const box = $("#login");
   if (LG.step === "who") {
-    box.innerHTML = `<div class="lg-land">${ART.land({ w: 390, h: 420, top: 96, ground: 330 })}</div><div class="lg-wrap"><h1>Английский с нуля до A1</h1><p class="muted">Кто сейчас занимается?</p>
+    box.innerHTML = `<div class="lg-land">${ART.tall()}</div><div class="lg-wrap"><h1>Английский с нуля до A1</h1><p class="muted">Кто сейчас занимается?</p>
       ${LG.note ? `<div class="lg-note">${esc(LG.note)}</div>` : ""}
       <div class="who">${Object.keys(PEOPLE).map(k => `<button class="who-b" data-who="${k}"><span>${ART.face(k)}</span>${PEOPLE[k].name}</button>`).join("")}</div>
       ${!API ? `<p class="muted small center">Таблица не подключена — вход работает только на этом устройстве.</p>` : ""}</div>`;
