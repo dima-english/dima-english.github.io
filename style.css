@@ -72,8 +72,9 @@ b { font-weight: 650; }
 
 .tutor { background: var(--surface); }
 .tutor-h { font-weight: 700; font-size: 17px; margin-bottom: 10px; }
-.tutor ol { padding-left: 20px; color: var(--text-2); font-size: 14px; margin-bottom: 14px; }
-.tutor li { margin-bottom: 6px; }
+.tutor ul { list-style: none; color: var(--text-2); font-size: 14px; margin-bottom: 14px; }
+.tutor li { margin-bottom: 8px; padding-left: 18px; position: relative; line-height: 1.4; font-size: 15px; }
+.tutor li::before { content: ""; position: absolute; left: 0; top: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--voice); }
 .tutor b { color: var(--text); }
 
 .rev-mini { display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
@@ -923,3 +924,60 @@ details .btn { margin-top: 12px; }
 .lv-hk .hk { position: absolute; left: 50%; bottom: 8px; width: 88px; height: 176px; margin-left: -44px; }
 .lv h2 { margin: 6px 0 12px; }
 @media (max-height: 700px) { .result.lv { padding-top: 8px; } .lv-hk { height: 160px; margin-bottom: 18px; } .lv-hk .hk { width: 64px; height: 128px; margin-left: -32px; } }
+
+/* первый экран нового человека */
+.lg-wrap.hi { display: flex; flex-direction: column; min-height: 100%; min-height: 100dvh; box-sizing: border-box; }
+.lg-wrap.hi > .muted { margin-top: 14px; font-size: 18px; line-height: 1.4; }
+.hi-go { margin-top: auto; }
+.hi-go .btn { width: 100%; }
+.hi-go p { margin-top: 12px; color: #fff; font-size: 16px; }
+.who-pin { display: block; margin: 6px auto 0; padding: 12px; color: #fff; font-weight: 500; text-decoration: underline; text-underline-offset: 4px; }
+.inst-why { margin: -10px 0 18px; font-size: 17px; line-height: 1.45; color: var(--text); }
+.nw ol { margin: 14px 0 22px; padding-left: 22px; font-size: 16px; line-height: 1.5; color: var(--text); }
+.nw li + li { margin-top: 6px; }
+.nw a.btn { display: grid; place-items: center; text-decoration: none; }
+.nw .nw-here { margin-top: 10px; background: none; border: 0; color: var(--text-2); }
+.nw .inst-schema { color: var(--text); }
+.nw .muted { margin: 12px 2px; font-size: 15px; line-height: 1.4; }
+.nw .inst-msg:empty { display: none; }
+/* два действия на главном: вторая кнопка ниже ростом, ноги путника остаются видны */
+.po-b .btn.sun + .btn.ghost { min-height: 50px; padding-top: 10px; padding-bottom: 10px; }
+.poster:has(.po-b .btn + .btn) .vista { margin-top: -14px; }
+.po-b:has(p + p) > p:first-child { display: none; }
+.hint-out.kb { font-family: inherit; letter-spacing: 0; font-size: 15px; line-height: 1.4; color: var(--bad); }
+.act-home, .inst-home, .rem-home { padding: 14px 16px 14px 24px; }
+.act-home { background: #DDE9CB; } .inst-home { background: #FBEEDB; } .rem-home { background: #FBE3D3; }
+.act-home small, .inst-home small, .rem-home small { display: block; margin-top: 4px; font-size: 14px; font-weight: 400; color: var(--text-2); }
+.act-l { margin-left: 18px; }
+
+/* роль в истории */
+.act-p { font-size: 17px; line-height: 1.45; color: var(--text-2); }
+.act-who { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin-top: 24px; }
+.act-who button { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 22px 10px; border-radius: 28px; background: var(--you); font-size: 18px; }
+.act-who button:active { transform: scale(.98); }
+.act-who .face { width: 96px; height: 96px; }
+.act-log { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.act-b { display: flex; align-items: flex-start; gap: 10px; max-width: 88%; padding: 12px 16px 12px 12px; border-radius: 22px 22px 22px 6px; background: var(--you); text-align: left; }
+.act-b .face { width: 34px; height: 34px; flex: none; }
+.act-b b { display: block; font-size: 17px; font-weight: 600; line-height: 1.35; }
+.act-b small { display: block; margin-top: 2px; font-size: 14px; color: var(--text-2); }
+.act-b.me { align-self: flex-end; padding: 12px 16px; border-radius: 22px 22px 6px 22px; background: var(--me); }
+.act-b.me .ic { width: 18px; height: 18px; flex: none; margin-top: 3px; color: var(--ok); }
+.act-b.nar { align-self: center; background: none; text-align: center; }
+.act-me { margin-top: 18px; padding: 18px 0 8px; text-align: center; }
+.act-me:empty { padding: 0; }
+.act-ru { font-size: 17px; color: var(--text-2); }
+.act-en { margin-top: 6px; font-size: 25px; font-weight: 600; line-height: 1.25; letter-spacing: -.02em; }
+.act-en .ok { color: var(--ok); }
+.act-en .no { text-decoration: underline; text-decoration-color: #F9834F; text-decoration-thickness: 3px; text-underline-offset: 5px; }
+.act-row { position: relative; display: grid; place-items: center; min-height: 56px; margin-top: 18px; }
+.act-row .mic { margin: 0 auto; width: 84px; height: 84px; }
+.act-row .round { position: absolute; left: calc(50% - 116px); }
+.act-row .round:only-child { position: static; }
+.act-me .mic-out { margin-top: 14px; line-height: 1.4; }
+.act-cmp { display: flex; gap: 10px; justify-content: center; }
+.act-cmp .btn { width: auto; padding: 0 20px; }
+.act-end .face { width: 120px; height: 120px; margin: 0 auto 18px; display: block; }
+.act-end .btn { width: 100%; }
+.act-end .btn + .btn { margin-top: 10px; }
+@media (max-height: 700px) { .lg-wrap.hi > .muted { margin-top: 10px; font-size: 16px; } }

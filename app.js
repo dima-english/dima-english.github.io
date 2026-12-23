@@ -242,7 +242,7 @@ const optional = l => l.kind === "story" && isDone(l.u.id + "-x");
 const nextLesson = () => LESSONS.find(l => visible(l.u) && unlocked(l) && !isDone(l.id) && !optional(l));
 
 /* ========== темп: сначала повторение, потом немного нового ========== */
-const REVIEW_FIRST = 10;
+const REVIEW_FIRST = 5;
 const newToday = () => S.newDay === today() ? S.newIds.length : 0;
 const limitHit = () => !S.unlockAll && newToday() >= S.newPerDay;
 function countNew(id) {
@@ -395,6 +395,7 @@ function buildLesson(l) {
   } else if (l.kind === "story") {
     steps.push({ type: "story", story: u.story });
     u.story.qs.forEach(q => steps.push(mkAsk(q)));
+    if (ACT.roles(u.story).length) steps.push(ACT.step(u));
   } else if (l.kind === "test") {
     if (u.final) {
       pick(CORE.flatMap(x => x.gaps), 16).forEach(g => steps.push(mkGap(g)));
@@ -429,9 +430,21 @@ const voiced = st => st.story ? st.story.lines.map(l => [l.en, l.who]) : [st.ite
 let P = null;
 const PRAISE = ["Верно!", "Отлично!", "Супер!", "Так держать!", "Правильно!", "Великолепно!"];
 function startLesson(l) {
-  P = { mode: l.kind === "test" ? "test" : "lesson", lesson: l, steps: buildLesson(l), i: 0, correct: 0, total: 0 };
+  const was = partOf(l);
+  P = { mode: l.kind === "test" ? "test" : "lesson", lesson: l, steps: buildLesson(l), i: 0, correct: 0, total: 0, ...was };
   openPlayer();
+  if (was) toast("Продолжаем с того же места");
 }
+// недоделанный урок: задания и место в нём хранятся три дня. Тест всегда начинается сначала
+const partKey = () => "a1_part:" + ME;
+function partOf(l) {
+  try {
+    const x = JSON.parse(lsGet(partKey()) || "null");
+    if (x && l && x.id === l.id && Date.now() - x.at < 3 * DAY && x.i > 0 && x.i < x.steps.length) return { steps: x.steps, i: x.i, correct: x.correct, total: x.total, spoke: x.spoke };
+  } catch (e) {}
+  return null;
+}
+function keepPart() { if (P.mode === "lesson" && P.i > 0) lsSet(partKey(), JSON.stringify({ id: P.lesson.id, at: Date.now(), steps: P.steps, i: P.i, correct: P.correct, total: P.total, spoke: P.spoke })); }
 function startReview(force) {
   let items = dueItems();
   if (!items.length && force) items = Object.entries(S.srs).filter(([k]) => ITEMS.has(k)).sort((a, b) => a[1].due - b[1].due).map(([k]) => ITEMS.get(k));
@@ -467,6 +480,7 @@ function bindStory(root) {
 
 function renderStep() {
   const st = P.steps[P.i], body = $("#pBody");
+  keepPart();
   P.answered = false; P.sel = null; P.ans = []; P.miss = 0;
   $("#sheet").className = "sheet"; $("#sheet").innerHTML = "";
   $("#pFill").style.transform = `scaleX(${P.mode === "check" ? Math.min(.95, P.i / 15) : P.i / P.steps.length})`;
@@ -485,7 +499,7 @@ function renderStep() {
       h = `<div class="kicker">${it.t === "w" ? "Новое слово" : "Новая фраза"}</div>
         <div class="intro"><div class="${it.t === "w" ? "big-en" : "big-ph"}">${esc(it.en)}</div>
         ${it.ipa ? `<div class="ipa">[${esc(it.ipa)}]</div>` : ""}<div class="big-ru">${esc(it.ru)}</div>${audioBtns(it.en)}</div>
-        <p class="hint">Послушайте и повторите вслух 2–3 раза</p>`;
+        <p class="hint">${it.ipa && !P.i && !seenCount("w") ? "Послушайте и повторите вслух. В скобках записано звучание: разбирать значки сейчас не нужно" : "Послушайте и повторите вслух 2–3 раза"}</p>`;
       setGo("Дальше", true); if (S.auto) say(it.en); break;
     case "story":
       h = `<div class="kicker">История</div><h2 class="p-h">${esc(st.story.title)}</h2>
@@ -504,7 +518,7 @@ function renderStep() {
     }
     case "type":
       h = `<div class="kicker">Напишите по-английски</div><div class="q-ru">${esc(it.ru)}</div>
-        <input id="typeIn" class="type-in" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Введите ответ">
+        <input id="typeIn" class="type-in" lang="en" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Введите ответ">
         <button class="link" id="hintBtn">Подсказка</button><div id="hintOut" class="hint-out"></div>`;
       break;
     case "tiles":
@@ -565,9 +579,10 @@ function bindStep(st) {
     const inp = $("#typeIn"); setTimeout(() => inp.focus(), 60);
     inp.oninput = () => setGo("Проверить", inp.value.trim().length > 0);
     let hints = 0;
-    $("#hintBtn").onclick = () => { hints = Math.min(hints + 1, st.item.en.length); $("#hintOut").textContent = st.item.en.slice(0, hints) + "…"; P.hinted = true; };
+    $("#hintBtn").onclick = () => { hints = Math.min(hints + 1, st.item.en.length); $("#hintOut").className = "hint-out"; $("#hintOut").textContent = st.item.en.slice(0, hints) + "…"; P.hinted = true; };
     P.hinted = false;
   }
+  if (st.type === "role") ACT.open(body, st);
   if (st.type === "tiles") drawTiles(st);
   if (st.type === "match") $$(".mt", body).forEach(b => b.onclick = () => matchTap(st, b));
   if (st.type === "speak") $("#mic").onclick = () => listenSpeak(st);
@@ -609,7 +624,7 @@ function matchTap(st, b) {
 }
 
 let REC = null;
-function stopRec() { if (REC) { try { REC.abort(); } catch (e) {} REC = null; } }
+function stopRec() { ACT.stop(); if (REC) { try { REC.abort(); } catch (e) {} REC = null; } }
 function listenSpeak(st) {
   if (REC || P.answered) return;                       // уже слушаем или фраза уже засчитана
   const out = $("#micOut"), mic = $("#mic");
@@ -620,17 +635,15 @@ function listenSpeak(st) {
     r.onresult = e => {
       if (!still()) return;
       const alts = [...e.results[0]].map(a => a.transcript);
-      const target = norm(st.item.en).split(" ");
-      let best = 0, heard = alts[0] || "";
-      alts.forEach(a => { const w = norm(a).split(" "); const sc = target.filter(t => w.includes(t)).length / target.length; if (sc > best) { best = sc; heard = a; } });
-      if (best >= 0.7) { beep(true); out.innerHTML = `Отлично! Услышал: «${esc(heard)}»`; out.className = "mic-out good"; setGo("Дальше", true); P.answered = true; P.spoke = (P.spoke || 0) + 1; }
+      const { score, heard } = ACT.match(st.item.en, alts);
+      if (score >= 0.7) { beep(true); out.innerHTML = `Отлично! Услышал: «${esc(heard)}»`; out.className = "mic-out good"; setGo("Дальше", true); P.answered = true; P.spoke = (P.spoke || 0) + 1; }
       else { out.innerHTML = `Услышал: «${esc(heard)}». Попробуйте ещё раз — медленнее и чётче.`; }
     };
     r.onerror = e => {
       if (!still()) return;
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
         // на iPhone в режиме «на экране Домой» распознавание недоступно — больше не предлагаем
-        S.speakEx = false; save();
+        S.speakEx = false; if (e.error === "service-not-allowed") S.noSR = 1; save();
         out.textContent = "Микрофон недоступен на этом устройстве. Задания на произношение отключены (включить можно в Профиле).";
       } else out.textContent = e.error === "no-speech" ? "Ничего не услышал. Нажмите на микрофон и скажите фразу." : "Не расслышал. Попробуйте ещё раз.";
     };
@@ -641,12 +654,17 @@ function listenSpeak(st) {
 
 function record(st, ok) {
   if (!st.retry) { P.total++; if (ok) P.correct++; if (st.srsKey) grade(st.srsKey, ok); }
-  if (!ok && P.mode !== "test" && !st.retry) P.steps.push({ ...reshuffle(st), retry: true });
+  // повтор ошибки встаёт в конец, но перед ролью: роль всегда последняя
+  if (!ok && P.mode !== "test" && !st.retry) P.steps.splice(P.steps.length - (P.steps[P.steps.length - 1].type === "role"), 0, { ...reshuffle(st), retry: true });
 }
 
 function check() {
   const st = P.steps[P.i];
   let ok = false, right = "", note = "", sayText = "";
+  if (st.type === "type" && /[а-яё]/i.test($("#typeIn").value)) {
+    const h = $("#hintOut"), i = $("#typeIn"); h.className = "hint-out kb"; h.textContent = "Здесь русские буквы. Переключите клавиатуру на английскую и напишите ещё раз";
+    i.focus(); i.select(); return;
+  }
   $$(".opt.sel, .chip.sel").forEach(b => b.classList.remove("sel"));
   if (st.type === "choice") {
     ok = P.sel === st.answer; right = st.answer; sayText = st.mode === "ask" ? st.answer : st.item.en;
@@ -688,12 +706,19 @@ function goClick() {
   if (P.checkedAt && Date.now() - P.checkedAt < 400) return;
   const st = P.steps[P.i];
   if (st.type === "story") hush();
-  const passive = st.type === "story" || st.type === "theory" || st.type === "intro" || st.type === "speak" || st.type === "match";
+  if (st.type === "role" && ACT.next()) return;
+  const passive = st.type === "story" || st.type === "theory" || st.type === "intro" || st.type === "speak" || st.type === "match" || st.type === "role";
   if (passive || P.answered) { stopRec(); P.checkedAt = 0; P.i++; return P.i >= P.steps.length ? finish() : renderStep(); }
   check();
 }
 
 function finish() {
+  if (P.mode === "role") {
+    const xp = (P.spoke || 0) * 2;
+    if (xp) { addXp(xp); save(); toast("+" + xp + " опыта"); }
+    push(); return closePlayer();
+  }
+  if (P.mode === "lesson") lsDel(partKey());
   const pct = P.total ? Math.round(P.correct / P.total * 100) : 100;
   const again = P.mode !== "review" && passedBy(P.lesson.id);
   let xp = 5 + P.correct + (P.spoke || 0) * 2 + (pct === 100 && P.total >= 5 && !again ? 10 : 0);
@@ -885,26 +910,30 @@ function homeView() {
   const myLessons = LESSONS.filter(l => visible(l.u));
   const doneAll = myLessons.filter(l => passedBy(l.id)).length;
   const floorU = UNITS.filter(visible), doneU = floorU.filter(u => unitDone(u) === u.lessons.length).length;
+  const left = S.newPerDay - newToday(), act = ACT.pick(), part = !!partOf(nl);
+  const todo = myLessons.filter(l => !isDone(l.id)).length, months = Math.max(1, Math.round(todo / S.newPerDay / 30));
   const sect = (title, list) => `<h3 class="sec">${title}</h3>` + list.map(unitCard).join("");
   $("#app").innerHTML = `<section class="poster${nl && nl.u.title.length > 22 ? " long" : ""}${nl && nl.u.title.length > 36 ? " xl" : ""}">
       ${ART.trail(floorU.map(u => unitDone(u) === u.lessons.length ? 2 : nl && nl.u === u ? 1 : 0), ME, nl ? unitDone(nl.u) / nl.u.lessons.length : 0)}
       ${topBar()}
       <div class="po-t">${nl ? `<div class="kicker">${esc(nl.title)}</div><h1>${esc(nl.u.title).replace(/(\d)–(\d)/g, "$1\u2060–\u2060$2")}</h1>` : `<h1>Вершина ваша: курс пройден</h1>`}</div>
-      <div class="po-b"><p>${doneU ? `${floorU.some(u => (S.done[u.lessons[0].id] || {}).skip) ? "Позади" : "Пройдено"} тем: ${doneU} из ${floorU.length}` : "Каждая тема приближает к вершине"}</p>
+      <div class="po-b"><p>${doneU ? `${floorU.some(u => (S.done[u.lessons[0].id] || {}).skip) ? "Позади" : "Пройдено"} тем: ${doneU} из ${floorU.length}` : left > 0 && !rest ? `${newToday() ? "Сегодня ещё" : "Сегодня"} ${left} ${plural(left, "короткий урок", "коротких урока", "коротких уроков")}, около ${left * 5} минут` : "Каждая тема приближает к вершине"}</p>
       ${revFirst ? `<button class="btn sun big" id="revFirst">Сначала повторить · ${due}</button>` : ""}
       ${nl && rest ? `<p><b>На сегодня нового хватит.</b> Завтра продолжим.</p><button class="link" id="cont">Всё равно продолжить</button>`
-        : nl ? `<button class="btn ${revFirst ? "ghost" : "sun"} big" id="cont">${doneAll ? "Продолжить" : "Начать"}</button>` : ""}</div></section>
-    ${!S.seenIntro ? `<div class="card tutor"><div class="tutor-h">Как пройти курс с нуля до A1</div>
-      <ol><li><b>15–20 минут каждый день</b> лучше, чем 3 часа раз в неделю. Держите огонёк.</li>
-      <li><b>Говорите вслух всё</b>: каждое слово и фразу повторяйте за диктором.</li>
-      <li>Сначала <b>«Повторение»</b>, потом новый урок. Повторение — это 70 % успеха.</li>
-      <li>Ошибки — нормально: задание вернётся в конце урока, а слово — в повторении.</li>
-      <li>Тему закрывает тест на 80 %. Не сдали — повторите и попробуйте снова.</li></ol>
-      <button class="btn" id="introOk">Понятно, начинаем</button></div>` : ""}
+        : nl ? `<button class="btn ${revFirst ? "ghost" : "sun"} big" id="cont">${part ? "Закончить урок" : doneAll ? "Продолжить" : "Начать"}</button>` : ""}</div></section>
+    ${!S.seenIntro ? `<div class="card tutor"><div class="tutor-h">Как всё устроено</div>
+      <ul><li>Каждый день короткое повторение и ${S.newPerDay}\u00a0${plural(S.newPerDay, "новый урок", "новых урока", "новых уроков")}.</li>
+      <li>Повторяйте вслух за диктором, можно шёпотом.</li>
+      <li>Ошиблись — ничего страшного: слово придёт ещё раз.</li>
+      <li>До конца курса ${todo} ${plural(todo, "урок", "урока", "уроков")}. В таком темпе это примерно ${months} ${plural(months, "месяц", "месяца", "месяцев")}.</li></ul>
+      <button class="btn" id="introOk">Понятно</button></div>` : ""}
     ${due && !revFirst ? `<div class="card rev-mini" id="revMini"><div><b>${due ? due + " на повторение" : "Повторение сделано ✓"}</b><small>${due ? "Сначала повторите — так слова не забываются" : "Новые слова для повторения появятся завтра"}</small></div><span class="arrow">›</span></div>` : ""}
     ${TALK.on() ? `<button class="duo" id="tTalk">${ART.wide()}<b>${{ vi: "Xin chào", en: "Hello", zh: "你好" }[TALK.lang()]}</b><b>Здравствуйте</b><i>${ICON("mic")}</i></button>` : ""}
     ${TALK.on() && (ph = TALK.phrases()).n ? `<button class="pics ph-home" id="phOpen"><b>Урок из ваших фраз<small>«${esc(ph.ex)}»${ph.n > 1 ? " и ещё " + (ph.n - 1) : ""}</small></b>${ICON("next")}</button>` : ""}
     ${TALK.on() ? `<button class="pics rl-home" id="rlOpen"><b>Поговорить с ИИ<small>Рынок, кафе, аптека: говорите сами, без переводчика</small></b>${ICON("next")}</button>` : ""}
+    ${act ? `<button class="pics act-home" id="actOpen"><b>Сыграть роль<small>История «${esc(act.story.title)}»: отвечайте вслух за героя</small></b>${ICON("next")}</button>` : ""}
+    ${doneAll ? `<button class="pics inst-home" data-install hidden><b>Поставить на экран телефона<small>Откроется как приложение и будет работать без интернета</small></b>${ICON("next")}</button>` : ""}
+    ${doneAll && rest && !S.rem ? `<button class="pics rem-home" id="remOpen"><b>Напоминать о занятии<small>Каждый день в удобное время, в календаре телефона</small></b>${ICON("next")}</button>` : ""}
     <button class="pics" id="plOpen"><b>Слова с картинками</b>${ICON("next")}</button>
     ${allUnits ? sect("Основной курс", CORE) + sect("Моя жизнь", UNITS.filter(u => u.life && visible(u))) + sect("Финал", UNITS.filter(u => u.final))
       : sect("Сейчас учим", nowUnits())}
@@ -914,12 +943,16 @@ function homeView() {
   const rl = $("#rlOpen"); if (rl) rl.onclick = () => TALK.openRole();
   $("#allU").onclick = () => { allUnits = !allUnits; homeView(); };
   $("#plOpen").onclick = () => go("play");
+  const ao = $("#actOpen"); if (ao) ao.onclick = () => ACT.play(act);
+  const ro = $("#remOpen"); if (ro) ro.onclick = () => { go("me"); $("#sRem").closest("label").scrollIntoView({ block: "center" }); };
+  if (window.PWA) PWA.bind($("#app"));
   const io = $("#introOk"); if (io) io.onclick = () => { S.seenIntro = true; save(); render(); };
   const c = $("#cont"); if (c) c.onclick = () => openLesson(nl);
   const rf = $("#revFirst"); if (rf) rf.onclick = () => startReview(false);
   const rm = $("#revMini"); if (rm) rm.onclick = () => go("review");
   $$(".unit-h").forEach(h => h.onclick = () => { S.open = S.open === h.dataset.u ? "" : h.dataset.u; save(); homeView(); setTimeout(() => { const el = document.getElementById("unit-" + h.dataset.u); if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 10); });
   $$(".les").forEach(b => b.onclick = () => { const l = LESSON[b.dataset.l]; if (unlocked(l)) openLesson(l); else toast("Сначала пройдите предыдущий урок"); });
+  $$(".act-l").forEach(b => b.onclick = e => { e.stopPropagation(); ACT.play(UNIT[b.dataset.u]); });
   $$(".cheat").forEach(b => b.onclick = e => { e.stopPropagation(); cheatSheet(UNIT[b.dataset.u]); });
 }
 
@@ -934,7 +967,7 @@ function unitCard(u) {
     ${open ? `<div class="les-list">${u.lessons.map(l => {
       const st = isDone(l.id) ? "done" : unlocked(l) ? "avail" : "lock";
       return `<button class="les ${st}" data-l="${l.id}"><span class="les-ic">${st === "done" ? ICON("check") : st === "avail" ? ICON("next") : ""}</span><span>${esc(l.title)}</span>${isDone(l.id) && S.done[l.id].skip ? "<small>знаете</small>" : isDone(l.id) && S.done[l.id].best != null ? `<small>${S.done[l.id].best}%</small>` : ""}</button>`;
-    }).join("")}</div>${u.theory ? `<button class="link cheat" data-u="${u.id}">Шпаргалка по теме</button>` : ""}` : ""}
+    }).join("")}</div>${u.theory ? `<button class="link cheat" data-u="${u.id}">Шпаргалка по теме</button>` : ""}${ACT.can(u) ? `<button class="link act-l" data-u="${u.id}">Сыграть роль</button>` : ""}` : ""}
   </div>`;
 }
 
@@ -991,6 +1024,7 @@ function dictView() {
 
 function meView() {
   const passed = UNITS.filter(u => visible(u) && passedBy(u.lessons[u.lessons.length - 1].id)).length;
+  const myU = UNITS.filter(u => visible(u) && !u.final), myN = new Set(myU.flatMap(u => [...u.words, ...u.phrases].map(it => it.k))).size;
   const own = mine(), syncTxt = own ? "Прогресс хранится на этом телефоне" : !API ? "Таблица ещё не подключена — прогресс только на этом устройстве"
     : SYNC.ok && SYNC.at ? "Сохранено в таблице · " + new Date(SYNC.at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
     : SYNC.ok ? "Соединяюсь с таблицей…" : "Нет связи с таблицей — прогресс сохранится, когда появится интернет";
@@ -1002,8 +1036,10 @@ function meView() {
     <div class="card links">${own ? "" : `<button data-go="race">${ICON("cup")}<span>Соревнование</span>${ICON("next")}</button>`}<button data-go="dict">${ICON("book")}<span>Словарь</span>${ICON("next")}</button>${coreAt() < CORE.length ? `<button id="bLvl">${ICON("check")}<span>Проверить уровень</span>${ICON("next")}</button>` : ""}</div>
     <h3 class="sec">Настройки</h3><div class="card set">
     ${own ? `<label>Имя<input id="sName" class="set-in" maxlength="20" autocomplete="off" value="${PEOPLE[ME].name}"></label>` : ""}
-    <label>Цель дня<select id="sGoal">${[20, 50, 100, 150].map(v => `<option value="${v}" ${S.goal === v ? "selected" : ""}>${v} опыта ≈ ${Math.round(v / 3)} мин</option>`).join("")}</select></label>
+    <label>Цель дня<select id="sGoal">${[20, 30, 50, 100, 150].map(v => `<option value="${v}" ${S.goal === v ? "selected" : ""}>${v} опыта ≈ ${Math.round(v / 3)} мин</option>`).join("")}</select></label>
     <label>Новых уроков в день <span id="npdV">${S.newPerDay}</span><input type="range" id="sNpd" min="1" max="5" step="1" value="${S.newPerDay}"></label>
+    <label>Напоминание о занятии<select id="sRem"><option value="">Выберите время</option>${["07:00", "08:00", "09:00", "12:00", "15:00", "18:00", "19:00", "20:00", "21:00", "22:00"].map(v => `<option ${S.rem === v ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+    <button class="btn" id="bRem" ${S.rem ? "" : "disabled"}>Добавить в календарь</button>
     <label>Скорость речи <span id="rateV">${S.rate.toFixed(2)}</span><input type="range" id="sRate" min="0.5" max="1.2" step="0.05" value="${S.rate}"></label>
     <label>Голос<select id="sVoice"><option value="">Живой</option>${VOICES.map(v => `<option value="${esc(v.name)}" ${S.vox === 0 && S.voice === v.name ? "selected" : ""}>Телефон: ${esc(v.name)}</option>`).join("")}</select></label>
     <button class="btn" id="sTest">${ICON("sound")} Проверить голос</button>
@@ -1017,10 +1053,12 @@ function meView() {
     ${own ? `<button class="btn danger" id="bDel">Удалить профиль</button>` : ""}</div>
     <button class="btn" id="bOut">${own ? "Сменить профиль" : "Выйти из профиля"}</button>
     ${!TTS ? `<div class="card warn">Этот браузер не умеет озвучивать текст. Откройте сайт в Chrome или Safari.</div>` : ""}
-    <p class="muted center small">Курс «С нуля до A1» · ${UNITS.length - 1} тем · ${ITEMS.size} слов и фраз</p>`;
+    <p class="muted center small">Курс «С нуля до A1» · ${myU.length} ${plural(myU.length, "тема", "темы", "тем")} и экзамен · ${myN} ${plural(myN, "слово и фраза", "слова и фразы", "слов и фраз")}</p>`;
   if (window.PWA) PWA.bind($("#app"));
   $$("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
   $("#sGoal").onchange = e => { S.goal = +e.target.value; save(); };
+  $("#sRem").onchange = e => { S.rem = e.target.value; $("#bRem").disabled = !S.rem; save(); };
+  $("#bRem").onclick = remind;
   $("#sNpd").oninput = e => { S.newPerDay = +e.target.value; $("#npdV").textContent = S.newPerDay; save(); };
   $("#sRate").oninput = e => { S.rate = +e.target.value; $("#rateV").textContent = S.rate.toFixed(2); save(); };
   $("#sVoice").onchange = e => { S.voice = e.target.value; S.vox = S.voice ? 0 : 1; save(); say("Hello! Nice to meet you."); };
@@ -1036,14 +1074,25 @@ function meView() {
     f.text().then(t => { const d = JSON.parse(t); if (!d || typeof d.srs !== "object") throw 0; S = revive(d); save(); toast("Прогресс загружен"); render(); })
       .catch(() => toast("Не удалось прочитать файл"));
   };
-  $("#bReset").onclick = () => { if (confirm("Удалить весь прогресс? Это нельзя отменить.")) { S = fresh(); save(); render(); } };
+  $("#bReset").onclick = () => { if (confirm("Удалить весь прогресс? Это нельзя отменить.")) { S = fresh(); lsDel(partKey()); save(); render(); } };
   const lv = $("#bLvl"); if (lv) lv.onclick = startLevel;
   const nm = $("#sName"); if (nm) nm.onchange = () => { const v = cleanName(nm.value); if (v) { PEOPLE[ME].name = v; keepOwn(); } meView(); };
   const del = $("#bDel"); if (del) del.onclick = () => {
     if (!confirm("Удалить профиль «" + PEOPLE[ME].name + "» вместе со всем прогрессом? Это нельзя отменить.")) return;
-    lsDel(stateKey()); delete PEOPLE[ME]; keepOwn(); logout();
+    lsDel(stateKey()); lsDel(partKey()); delete PEOPLE[ME]; keepOwn(); logout();
   };
   $("#bOut").onclick = () => { if (own || confirm("Выйти из профиля «" + PEOPLE[ME].name + "»? Чтобы войти снова, понадобится PIN.")) { push(); logout(); } };
+}
+
+// ежедневное напоминание: на iPhone файл календаря, на остальных Google Календарь с готовой записью
+function remind() {
+  const d = new Date(), [h, m] = S.rem.split(":").map(Number), z = n => String(n).padStart(2, "0");
+  d.setHours(h, m, 0, 0); if (d <= new Date()) d.setDate(d.getDate() + 1);
+  const at = x => `${x.getFullYear()}${z(x.getMonth() + 1)}${z(x.getDate())}T${z(x.getHours())}${z(x.getMinutes())}00`;
+  const from = at(d), to = at(new Date(+d + 15 * 6e4)), url = location.origin + location.pathname;
+  if (!/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)) return void window.open("https://calendar.google.com/calendar/render?" + new URLSearchParams({ action: "TEMPLATE", text: "Английский, 15 минут", details: url, dates: from + "/" + to, recur: "RRULE:FREQ=DAILY" }), "_blank", "noopener");
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//English A1//RU", "BEGIN:VEVENT", "UID:english-a1-daily", "DTSTAMP:" + from, "DTSTART:" + from, "DTEND:" + to, "RRULE:FREQ=DAILY", "SUMMARY:Английский, 15 минут", "URL:" + url, "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Английский", "TRIGGER:PT0M", "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" })); a.download = "english.ics"; a.click();
 }
 
 /* ========== соревнование ========== */
@@ -1154,13 +1203,28 @@ function showLogin(note) {
 function drawLogin() {
   const box = $("#login");
   if (LG.step === "who") {
-    box.innerHTML = `<div class="lg-land">${ART.tall()}</div><div class="lg-wrap"><h1>Английский с нуля до A1</h1><p class="muted">Кто сейчас занимается?</p>
+    // Дима и Аня видны там, где уже занимались; новому человеку их карточки ни к чему
+    const list = Object.keys(PEOPLE).filter(k => PEOPLE[k].own || LG.pinned || lsGet("a1_course_v1:" + k)), neu = !list.length;
+    box.innerHTML = `<div class="lg-land">${ART.tall()}</div><div class="lg-wrap${neu ? " hi" : ""}"><h1>Английский с нуля до A1</h1><p class="muted">${neu ? "Два коротких урока в день. Примерно через четыре месяца вы сможете объясниться в\u00a0магазине, в\u00a0кафе и в\u00a0дороге." : "Кто сейчас занимается?"}</p>
       ${LG.note ? `<div class="lg-note">${esc(LG.note)}</div>` : ""}
-      <div class="who">${Object.keys(PEOPLE).map(k => `<button class="who-b" data-who="${k}"><span>${ART.face(k)}</span>${PEOPLE[k].name}</button>`).join("")}
-        <button class="who-b new" id="whoNew">${ICON("user")}<b>Новый профиль<small>Напишите имя и начинайте</small></b></button></div>
+      ${neu ? `<div class="hi-go"><button class="btn sun big" id="whoNew">Начать</button><p>Бесплатно и без регистрации</p></div>`
+        : `<div class="who">${list.map(k => `<button class="who-b" data-who="${k}"><span>${ART.face(k)}</span>${PEOPLE[k].name}</button>`).join("")}
+        <button class="who-b new" id="whoNew">${ICON("user")}<b>Новый профиль<small>Напишите имя и начинайте</small></b></button></div>`}
+      ${LG.pinned || (lsGet("a1_course_v1:dima") && lsGet("a1_course_v1:anya")) ? "" : `<button class="link who-pin" id="whoPin">Войти по PIN-коду</button>`}
       ${!API ? `<p class="muted small center">Таблица не подключена — вход работает только на этом устройстве.</p>` : ""}</div>`;
     $$("[data-who]", box).forEach(b => b.onclick = () => choose(b.dataset.who));
-    $("#whoNew").onclick = () => { LG = { step: "new" }; drawLogin(); box.scrollTop = 0; };
+    const pin = $("#whoPin"); if (pin) pin.onclick = () => { LG.pinned = true; drawLogin(); };
+    // сначала установка: на iPhone и в окне Telegram начатое здесь в приложение не перейдёт
+    $("#whoNew").onclick = () => { LG = { step: !Object.values(PEOPLE).some(p => p.own) && window.PWA && PWA.gate() ? "inst" : "new" }; drawLogin(); box.scrollTop = 0; };
+    return;
+  }
+  if (LG.step === "inst") {
+    const g = PWA.gate();
+    box.innerHTML = `<div class="lg-wrap nw"><button class="p-x lg-back" id="lgBack">‹</button><h1>${g.title}</h1>${g.html}
+      <button class="btn nw-here" id="instSkip">Продолжить здесь</button></div>`;
+    g.bind(box);
+    $("#lgBack").onclick = () => { LG = { step: "who" }; drawLogin(); };
+    $("#instSkip").onclick = () => { LG = { step: "new" }; drawLogin(); box.scrollTop = 0; };
     return;
   }
   if (LG.step === "new") {
@@ -1193,6 +1257,7 @@ function drawLogin() {
       // просим браузер не стирать прогресс, когда на телефоне мало места
       try { navigator.storage.persist().catch(() => {}); } catch (e) {}
       enter(id, "own", null, null);
+      S.goal = 30; save(); render();   // два первых урока дают 34 опыта: цель первого дня должна быть достижимой
       if (b.dataset.lv === "1") startLevel();
     });
     return;
@@ -1206,7 +1271,7 @@ function drawLogin() {
     <div class="lg-err">${esc(LG.err || "")}</div>
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "", 0, "⌫"].map(d => d === "" ? "<span></span>" : `<button class="key" data-k="${d}">${d}</button>`).join("")}</div></div>`;
   LG.shake = false;
-  $("#lgBack").onclick = () => { LG = { step: "who" }; drawLogin(); };
+  $("#lgBack").onclick = () => { LG = { step: "who", pinned: true }; drawLogin(); };
   $$(".key", box).forEach(b => b.onclick = () => key(b.dataset.k));
 }
 async function choose(who) {
@@ -1217,7 +1282,7 @@ async function choose(who) {
   try {
     const j = await api("status", { name: who });
     LG.step = j.ok && j.hasPin ? "pin" : "create";
-  } catch (e) { LG = { step: "who", note: "Нет связи с интернетом. Для входа нужен интернет." }; }
+  } catch (e) { LG = { step: "who", pinned: true, note: "Нет связи с интернетом. Для входа нужен интернет." }; }
   drawLogin();
 }
 function key(k) {
@@ -1283,7 +1348,8 @@ document.addEventListener("click", e => {
 $("#tabs").onclick = e => { const b = e.target.closest("button"); if (b) glide(b.dataset.tab); };
 $("#app").addEventListener("click", e => { if (e.target.closest("#tbMe")) glide("me"); });
 $("#go").onclick = goClick;
-$("#pClose").onclick = () => { if (!P || P.finished || P.i < 2 || confirm(P.mode === "check" ? "Прервать проверку уровня?" : "Выйти из урока? Прогресс этого урока не сохранится.")) closePlayer(); };
+$("#pClose").onclick = () => { if (P && P.mode === "review") { save(); push(); }
+  if (!P || P.finished || P.i < 2 || P.mode === "lesson" || P.mode === "review" || P.mode === "role" || confirm(P.mode === "check" ? "Прервать проверку уровня?" : "Выйти из теста? В другой раз он начнётся сначала.")) closePlayer(); };
 $("#pAlt").onclick = () => closePlayer();
 $("#mClose").onclick = () => { $("#modal").hidden = true; };
 $("#modal").onclick = e => { if (e.target.id === "modal") $("#modal").hidden = true; };
