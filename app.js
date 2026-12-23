@@ -72,6 +72,11 @@ let ME = null, SESSION = null, BOARD = null, SYNC = { at: 0, ok: true, busy: fal
 let S = fresh();
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+/* Свои профили: человек создаёт их сам, без регистрации. Имя и прогресс лежат только на этом телефоне, в таблицу не уходят. */
+const cleanName = s => String(s || "").replace(/[<>&"'`]/g, "").replace(/\s+/g, " ").trim().slice(0, 20);
+const mine = () => !!(ME && PEOPLE[ME] && PEOPLE[ME].own);
+const keepOwn = () => lsSet("a1_people", JSON.stringify(Object.fromEntries(Object.entries(PEOPLE).filter(([, p]) => p.own))));
+try { Object.entries(JSON.parse(lsGet("a1_people") || "{}")).forEach(([k, p]) => { if (/^u\d+$/.test(k) && p && cleanName(p.name)) PEOPLE[k] = { name: cleanName(p.name), f: !!p.f, own: true }; }); } catch (e) {}
 /* Журнал сбоев: что и когда не сработало. Лежит только на телефоне, ключ и слова из разговоров сюда не попадают. */
 const oopsList = () => { try { return JSON.parse(lsGet("a1_oops") || "[]"); } catch (e) { return []; } };
 function oops(where, e) {
@@ -162,7 +167,7 @@ let pushT;
 function queuePush() { clearTimeout(pushT); pushT = setTimeout(push, 2000); }
 let pushing = false, pushAgain = false;
 async function push() {
-  if (!SESSION || !API) return;
+  if (!SESSION || !API || mine()) return;
   clearTimeout(pushT);
   // одно сохранение за раз: иначе старое могло прийти в таблицу позже нового
   if (pushing) { pushAgain = true; return; }
@@ -182,7 +187,7 @@ async function push() {
   refreshLive();
 }
 async function pull() {
-  if (!SESSION || !API) return;
+  if (!SESSION || !API || mine()) return;
   try {
     const j = await api("load", { name: ME, token: SESSION.token });
     if (j.ok) {
@@ -649,7 +654,7 @@ function check() {
     // у слова бывает второй верный вариант из курса: return / come back
     if (!ok && ALL_WORDS.some(w => w.ru === st.item.ru && norm(w.en) === v)) { ok = true; note = "Тоже верно! Здесь учим: " + st.item.en; }
     if (!ok && a.length >= 4 && lev(v, a) <= 1) { ok = true; note = "Небольшая опечатка — пишется: " + st.item.en; }
-    if (ok && P.hinted) note = (note ? note + " · " : "") + "с подсказкой";
+    if (ok && P.hinted) note = (note ? note + " · " : "") + (P.mode === "test" ? "с подсказкой не засчитано" : "с подсказкой, поэтому слово ещё вернётся");
     $("#typeIn").disabled = true; $("#typeIn").classList.add(ok ? "right" : "bad");
   } else if (st.type === "tiles") {
     const v = P.ans.map(i => st.bank[i]).join(" ");
@@ -661,7 +666,7 @@ function check() {
     $$(".chip").forEach(b => { const v = st.options[+b.dataset.opt]; if (v === st.gap.a) b.classList.add("right"); else if (v === P.sel) b.classList.add("bad"); });
   }
   P.answered = true; P.checkedAt = Date.now();
-  record(st, ok); beep(ok);
+  record(st, ok && !(st.type === "type" && P.hinted)); beep(ok);
   const sh = $("#sheet");
   sh.className = "sheet show " + (ok ? "ok" : "bad");
   sh.innerHTML = `<div class="sh-t">${ok ? "✓ " + PRAISE[Math.random() * PRAISE.length | 0] : "✗ Правильный ответ:"}</div>
@@ -718,7 +723,7 @@ function finish() {
   $("#pBody").innerHTML = `<div class="result">
     <div class="res-ring" style="--p:${pct}"><span>${pct}%</span></div>
     <h2>${title}</h2><p>${sub}</p>
-    <div class="res-stats"><div><b>+${xp}</b>опыта</div><div><b>${P.correct}/${P.total}</b>с первого раза</div><div><b>${streakNow()}</b>дней подряд</div></div>
+    <div class="res-stats"><div><b>+${xp}</b>опыта</div><div><b>${P.correct}/${P.total}</b>с первого раза</div><div><b>${streakNow()}</b>${plural(streakNow(), "день", "дня", "дней")} подряд</div></div>
   </div>`;
   const g = $("#go");
   if (P.mode === "lesson" || P.mode === "test") {
@@ -735,6 +740,7 @@ function finish() {
 /* ========== screens ========== */
 function render() {
   if (S.tab === "talk" && !TALK.on()) S.tab = "home";
+  if (S.tab === "race" && mine()) S.tab = "me";
   $("#tabTalk").hidden = !TALK.on();
   $("meta[name=theme-color]").content = ({ talk: 1, home: 1, me: 1 })[S.tab] ? "#FFF4E3" : "#FFFCF6";
   $$("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === ({ race: "me", dict: "me", play: "home" }[S.tab] || S.tab)));
@@ -777,7 +783,7 @@ function warm() {
   const abc = "АБВГДЕабвгдежзийклмнопрстуфхцчшщыьэюя 0123456789 abcdefghijklmnop";
   const jobs = "46/600/-.05 42/600/-.045 40/750/-.025 38/600/-.04 36/600/-.045 34/600/-.045 31/600/-.045 27/600/-.045 27/700/-.03 21/650/0 18/600/0 18/700/0 17/600/0 17/500/0 17/650/0 17/700/0 16/600/0 16/500/0 15/600/0 15/500/0 14/650/0 14/600/0 13/700/0 12/600/0 12/500/0 12/400/0"
     .split(" ").map(k => () => { const [z, w, l] = k.split("/"); box.innerHTML = `<p style="font-size:${z}px;font-weight:${w};letter-spacing:${l}em">${abc}</p>`; });
-  jobs.push(() => { ART.warm(["land-h", ME]); }, () => { if (TALK.on()) ART.warm([TALK.lang() + "-f"]); });
+  jobs.push(() => { ART.warm(["land-h"].concat(mine() ? [] : ME)); }, () => { if (TALK.on()) ART.warm([TALK.lang() + "-f"]); });
   jobs.push(() => { if (TALK.on() && LIVE.ok()) LIVE.warm(); });
   jobs.push(() => { if (TALK.on() && LIVE.ok()) LIVE.warm(true); }); // звук переводчика и разговоров тоже готовим в паузе
   // записи голоса для следующего урока: он откроется сразу со звуком, даже без интернета
@@ -806,7 +812,7 @@ function go(tab) {
 
 function topBar() {
   const dx = dayXp(), pct = Math.min(100, Math.round(dx / S.goal * 100));
-  return `<div class="topbar"><button class="tb-me" id="tbMe" title="Профиль">${ART.face(ME)}</button><div class="tb-hi">${PEOPLE[ME].name}<small>${streakNow() ? plural(streakNow(), "день", "дня", "дней") + " подряд" : "Начнём сегодня"}</small></div>
+  return `<div class="topbar"><button class="tb-me" id="tbMe" title="Профиль">${ART.face(ME)}</button><div class="tb-hi">${PEOPLE[ME].name}<small>${streakNow() ? streakNow() + " " + plural(streakNow(), "день", "дня", "дней") + " подряд" : "Начнём сегодня"}</small></div>
     <div class="tb-goal" title="Цель дня"><div class="goal-ring" style="--p:${pct}"></div><span>${dx} из ${S.goal}</span></div></div>`;
 }
 
@@ -825,7 +831,7 @@ function homeView() {
   const floorU = UNITS.filter(visible), doneU = floorU.filter(u => unitDone(u) === u.lessons.length).length;
   const sect = (title, list) => `<h3 class="sec">${title}</h3>` + list.map(unitCard).join("");
   $("#app").innerHTML = `<section class="poster${nl && nl.u.title.length > 22 ? " long" : ""}${nl && nl.u.title.length > 36 ? " xl" : ""}">
-      ${ART.trail(floorU.map(u => unitDone(u) === u.lessons.length ? 2 : nl && nl.u === u ? 1 : 0), ME)}
+      ${ART.trail(floorU.map(u => unitDone(u) === u.lessons.length ? 2 : nl && nl.u === u ? 1 : 0), ME, nl ? unitDone(nl.u) / nl.u.lessons.length : 0)}
       ${topBar()}
       <div class="po-t">${nl ? `<div class="kicker">${esc(nl.title)}</div><h1>${esc(nl.u.title).replace(/(\d)–(\d)/g, "$1\u2060–\u2060$2")}</h1>` : `<h1>Вершина ваша: курс пройден</h1>`}</div>
       <div class="po-b"><p>${doneU ? `Пройдено тем: ${doneU} из ${floorU.length}` : "Каждая тема приближает к вершине"}</p>
@@ -929,16 +935,17 @@ function dictView() {
 
 function meView() {
   const passed = UNITS.filter(u => visible(u) && isDone(u.lessons[u.lessons.length - 1].id)).length;
-  const syncTxt = !API ? "Таблица ещё не подключена — прогресс только на этом устройстве"
+  const own = mine(), syncTxt = own ? "Прогресс хранится на этом телефоне" : !API ? "Таблица ещё не подключена — прогресс только на этом устройстве"
     : SYNC.ok && SYNC.at ? "Сохранено в таблице · " + new Date(SYNC.at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
     : SYNC.ok ? "Соединяюсь с таблицей…" : "Нет связи с таблицей — прогресс сохранится, когда появится интернет";
-  $("#app").innerHTML = `<div class="me-top">${ART.wide()}${ART.bust(ME)}</div><div class="me-n"><h1>${PEOPLE[ME].name}</h1><p>${syncTxt}</p></div>
+  $("#app").innerHTML = `<div class="me-top">${ART.wide()}${own ? ART.hiker(ME) : ART.bust(ME)}</div><div class="me-n"><h1>${PEOPLE[ME].name}</h1><p>${syncTxt}</p></div>
     <div class="nums">
-    <div class="stats3"><div><b>${S.xp}</b>опыта</div><div><b>${streakNow()}</b>дней подряд</div><div><b>${passed}</b>тем сдано</div></div>
+    <div class="stats3"><div><b>${S.xp}</b>опыта</div><div><b>${streakNow()}</b>${plural(streakNow(), "день", "дня", "дней")} подряд</div><div><b>${passed}</b>тем сдано</div></div>
     <div class="stats3"><div><b>${learnedCount("w")}</b>слов выучено</div><div><b>${learnedCount("p")}</b>фраз</div><div><b>${LESSONS.filter(l => isDone(l.id)).length}</b>уроков</div></div></div>
     <button class="btn primary" id="bInst" data-install hidden>Установить на телефон</button>
-    <div class="card links"><button data-go="race">${ICON("cup")}<span>Соревнование</span>${ICON("next")}</button><button data-go="dict">${ICON("book")}<span>Словарь</span>${ICON("next")}</button></div>
+    <div class="card links">${own ? "" : `<button data-go="race">${ICON("cup")}<span>Соревнование</span>${ICON("next")}</button>`}<button data-go="dict">${ICON("book")}<span>Словарь</span>${ICON("next")}</button></div>
     <h3 class="sec">Настройки</h3><div class="card set">
+    ${own ? `<label>Имя<input id="sName" class="set-in" maxlength="20" autocomplete="off" value="${PEOPLE[ME].name}"></label>` : ""}
     <label>Цель дня<select id="sGoal">${[20, 50, 100, 150].map(v => `<option value="${v}" ${S.goal === v ? "selected" : ""}>${v} опыта ≈ ${Math.round(v / 3)} мин</option>`).join("")}</select></label>
     <label>Новых уроков в день <span id="npdV">${S.newPerDay}</span><input type="range" id="sNpd" min="1" max="5" step="1" value="${S.newPerDay}"></label>
     <label>Скорость речи <span id="rateV">${S.rate.toFixed(2)}</span><input type="range" id="sRate" min="0.5" max="1.2" step="0.05" value="${S.rate}"></label>
@@ -947,11 +954,12 @@ function meView() {
     ${toggle("auto", "Автоозвучка слов")}${toggle("sound", "Звуки ответов")}${SR ? toggle("speakEx", "Задания на произношение (микрофон)") : ""}${toggle("unlockAll", "Открыть все уроки (для тех, кто уже знает основы)")}
     </div>
     <h3 class="sec">Прогресс</h3><div class="card set">
-    <p class="muted">Прогресс автоматически сохраняется в общей Google-таблице: можно войти с любого телефона по своему PIN. Копия-файл — на всякий случай.</p>
+    <p class="muted">${own ? "Прогресс хранится только на этом телефоне. Чтобы не потерять его или перейти на другой телефон, сохраните копию, а там загрузите её." : "Прогресс автоматически сохраняется в общей Google-таблице: можно войти с любого телефона по своему PIN. Копия-файл — на всякий случай."}</p>
     <button class="btn" id="bExp">Сохранить копию прогресса</button>
     <label class="btn file">Загрузить копию<input type="file" id="bImp" accept="application/json,.json" hidden></label>
-    <button class="btn danger" id="bReset">Сбросить весь прогресс</button></div>
-    <button class="btn" id="bOut">Выйти из профиля</button>
+    <button class="btn danger" id="bReset">Сбросить весь прогресс</button>
+    ${own ? `<button class="btn danger" id="bDel">Удалить профиль</button>` : ""}</div>
+    <button class="btn" id="bOut">${own ? "Сменить профиль" : "Выйти из профиля"}</button>
     ${!TTS ? `<div class="card warn">Этот браузер не умеет озвучивать текст. Откройте сайт в Chrome или Safari.</div>` : ""}
     <p class="muted center small">Курс «С нуля до A1» · ${UNITS.length - 1} тем · ${ITEMS.size} слов и фраз</p>`;
   if (window.PWA) PWA.bind($("#app"));
@@ -973,7 +981,12 @@ function meView() {
       .catch(() => toast("Не удалось прочитать файл"));
   };
   $("#bReset").onclick = () => { if (confirm("Удалить весь прогресс? Это нельзя отменить.")) { S = fresh(); save(); render(); } };
-  $("#bOut").onclick = () => { if (confirm("Выйти из профиля «" + PEOPLE[ME].name + "»? Чтобы войти снова, понадобится PIN.")) { push(); logout(); } };
+  const nm = $("#sName"); if (nm) nm.onchange = () => { const v = cleanName(nm.value); if (v) { PEOPLE[ME].name = v; keepOwn(); } meView(); };
+  const del = $("#bDel"); if (del) del.onclick = () => {
+    if (!confirm("Удалить профиль «" + PEOPLE[ME].name + "» вместе со всем прогрессом? Это нельзя отменить.")) return;
+    lsDel(stateKey()); delete PEOPLE[ME]; keepOwn(); logout();
+  };
+  $("#bOut").onclick = () => { if (own || confirm("Выйти из профиля «" + PEOPLE[ME].name + "»? Чтобы войти снова, понадобится PIN.")) { push(); logout(); } };
 }
 
 /* ========== соревнование ========== */
@@ -1086,9 +1099,35 @@ function drawLogin() {
   if (LG.step === "who") {
     box.innerHTML = `<div class="lg-land">${ART.tall()}</div><div class="lg-wrap"><h1>Английский с нуля до A1</h1><p class="muted">Кто сейчас занимается?</p>
       ${LG.note ? `<div class="lg-note">${esc(LG.note)}</div>` : ""}
-      <div class="who">${Object.keys(PEOPLE).map(k => `<button class="who-b" data-who="${k}"><span>${ART.face(k)}</span>${PEOPLE[k].name}</button>`).join("")}</div>
+      <div class="who">${Object.keys(PEOPLE).map(k => `<button class="who-b" data-who="${k}"><span>${ART.face(k)}</span>${PEOPLE[k].name}</button>`).join("")}
+        <button class="who-b new" id="whoNew">${ICON("user")}<b>Новый профиль<small>Напишите имя и начинайте</small></b></button></div>
       ${!API ? `<p class="muted small center">Таблица не подключена — вход работает только на этом устройстве.</p>` : ""}</div>`;
-    $$(".who-b", box).forEach(b => b.onclick = () => choose(b.dataset.who));
+    $$("[data-who]", box).forEach(b => b.onclick = () => choose(b.dataset.who));
+    $("#whoNew").onclick = () => { LG = { step: "new" }; drawLogin(); box.scrollTop = 0; };
+    return;
+  }
+  if (LG.step === "new") {
+    box.innerHTML = `<div class="lg-wrap nw"><button class="p-x lg-back" id="lgBack">‹</button>
+      <h1>Новый профиль</h1>
+      <label for="nwName">Как вас зовут?</label><input id="nwName" class="type-in" maxlength="20" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="Имя">
+      <p class="nw-q">Кто пойдёт к вершине?</p>
+      <div class="nw-who">${[0, 1].map(f => `<button data-f="${f}" aria-pressed="false">${ART.walker(f)}<b>${f ? "Путница" : "Путник"}</b></button>`).join("")}</div>
+      <button class="btn sun big" id="nwGo" disabled>Начать</button>
+      <p class="muted small">Без регистрации и пароля. Имя и прогресс хранятся только на этом телефоне.</p></div>`;
+    const inp = $("#nwName"), start = $("#nwGo"), ready = () => { start.disabled = !cleanName(inp.value) || LG.f === undefined; };
+    $("#lgBack").onclick = () => { LG = { step: "who" }; drawLogin(); };
+    inp.oninput = ready;
+    inp.onkeydown = e => { if (e.key === "Enter") { inp.blur(); if (!start.disabled) start.click(); } };
+    $$(".nw-who button", box).forEach(b => b.onclick = () => {
+      LG.f = b.dataset.f === "1"; inp.blur(); ready();
+      $$(".nw-who button", box).forEach(x => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });
+    });
+    start.onclick = () => {
+      const id = "u" + Date.now(); PEOPLE[id] = { name: cleanName(inp.value), f: LG.f, own: true }; keepOwn();
+      // просим браузер не стирать прогресс, когда на телефоне мало места
+      try { navigator.storage.persist().catch(() => {}); } catch (e) {}
+      enter(id, "own", null, null);
+    };
     return;
   }
   const titles = { pin: "Введите PIN", create: "Придумайте PIN", confirm: "Повторите PIN", wait: "Проверяю…" };
@@ -1104,6 +1143,7 @@ function drawLogin() {
   $$(".key", box).forEach(b => b.onclick = () => key(b.dataset.k));
 }
 async function choose(who) {
+  if (PEOPLE[who].own) return enter(who, "own", null, null);
   LG = { step: "wait", who, pin: "", err: "" };
   drawLogin();
   if (!API) { LG.step = lsGet("a1_localpin:" + who) ? "pin" : "create"; return drawLogin(); }
@@ -1151,7 +1191,7 @@ function enter(who, token, remote, board) {
   adopt(remote);
   $("#login").hidden = true; $("#login").innerHTML = ""; document.body.classList.remove("in-login");
   S.tab = "home"; render(); warm(); window.scrollTo(0, 0);
-  if (API) { SYNC = { at: Date.now(), ok: true }; if (!remote || (S.updatedAt || 0) > (remote.updatedAt || 0)) push(); }
+  if (API && !mine()) { SYNC = { at: Date.now(), ok: true }; if (!remote || (S.updatedAt || 0) > (remote.updatedAt || 0)) push(); }
 }
 function logout(note) {
   clearTimeout(pushT);

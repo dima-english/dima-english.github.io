@@ -1,11 +1,11 @@
 // Офлайн-кэш курса. При изменении файлов курса увеличьте версию.
-const CACHE = "eng-a1-v18";
+const CACHE = "eng-a1-v19";
 const FILES = ["./", "index.html", "style.css", "icons.js", "art.js", "voice.js", "vox.js", "course.js", "stories.js", "packs.js", "ear.js", "mic.js", "echo.js", "live.js", "talk.js", "role.js", "play.js", "app.js", "pwa.js", "icon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-180.png", "manifest.webmanifest"];
 
 // Картинки меняются редко, поэтому лежат отдельно и при обновлении приложения заново не качаются. Поменяли картинку — увеличьте версию.
 const ART = "eng-a1-img-1";
 const PEOPLE = ["dima", "anya", "vi-f", "vi-m", "zh-f", "zh-m", "en-f", "en-m"];
-const PICS = PEOPLE.flatMap(k => [k, k + "-b", k + "-m", k + "-f"]).concat(["land-v", "land-h"].flatMap(k => [k, k + "-dusk", k + "-night"])).map(k => "img/" + k + ".webp");
+const PICS = PEOPLE.flatMap(k => [k, k + "-b", k + "-m", k + "-f"]).concat(["land-v", "land-h"].flatMap(k => [k, k + "-dusk", k + "-night"]), "hk-m", "hk-f").map(k => "img/" + k + ".webp");
 // Записи голоса: слово сохраняется, когда прозвучало впервые или когда открыт его урок. Перезаписали голос — увеличьте версию.
 const VOICE = "eng-a1-voice-1", KEEP = [ART, VOICE, "eng-a1-tts"];
 const pics = () => caches.open(ART).then(c => Promise.all(PICS.map(u => c.match(u).then(r => r || c.add(u)))));
